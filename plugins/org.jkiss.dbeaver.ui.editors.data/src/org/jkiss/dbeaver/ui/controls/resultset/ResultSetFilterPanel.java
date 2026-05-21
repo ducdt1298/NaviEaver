@@ -104,6 +104,19 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private boolean conditionsVisible = false;
     @Nullable
     private ConditionRow selectedRow;
+    private org.eclipse.swt.graphics.Color selectionBg;
+    private org.eclipse.swt.graphics.Color defaultBg;
+
+    private void selectRow(@NotNull ConditionRow row) {
+        if (selectedRow == row) {
+            return;
+        }
+        if (selectedRow != null && !selectedRow.enabled.isDisposed()) {
+            selectedRow.applyBackground(defaultBg);
+        }
+        selectedRow = row;
+        selectedRow.applyBackground(selectionBg);
+    }
 
     /**
      * Legacy field name kept to satisfy {@code rsv.getFiltersPanel().filtersText} references from
@@ -177,13 +190,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         moveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(1)));
 
         applyBtn = new Button(footerRow, SWT.PUSH);
-        applyBtn.setText("✓ Apply");
+        applyBtn.setText("✓");
         applyBtn.setToolTipText("Apply all enabled conditions to the result set");
         applyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applyConditions()));
 
         resetBtn = new Button(footerRow, SWT.PUSH);
-        resetBtn.setText("Reset");
-        resetBtn.setToolTipText("Remove all conditions and reload data");
+        resetBtn.setText("↺");
+        resetBtn.setToolTipText("Reset — remove all conditions and reload data");
         resetBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
             conditionRows.forEach(ConditionRow::dispose);
             conditionRows.clear();
@@ -191,6 +204,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             addConditionRow(null);
             applyConditions();
         }));
+
+        // Initialize highlight colors before the first row is added (otherwise selectRow runs
+        // with null colors). Use the standard list-selection color for the highlighted row so it
+        // visually stands out without clashing with the host theme.
+        selectionBg = getDisplay().getSystemColor(SWT.COLOR_INFO_BACKGROUND);
+        defaultBg = null; // null = inherit container background
 
         // Always have at least one row so the user has somewhere to type.
         addConditionRow(null);
@@ -415,8 +434,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
 
             // Track which row is "selected" for the footer ↑/↓ buttons. Any focus or click on
-            // the row's controls marks it as the move target.
-            org.eclipse.swt.widgets.Listener selectMe = e -> selectedRow = this;
+            // the row's controls marks it as the move target AND visually highlights the row.
+            org.eclipse.swt.widgets.Listener selectMe = e -> selectRow(this);
             enabled.addListener(SWT.Selection, selectMe);
             column.addListener(SWT.Selection, selectMe);
             column.addListener(SWT.FocusIn, selectMe);
@@ -425,6 +444,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             value.addListener(SWT.FocusIn, selectMe);
             connector.addListener(SWT.Selection, selectMe);
             connector.addListener(SWT.FocusIn, selectMe);
+        }
+
+        void applyBackground(@Nullable org.eclipse.swt.graphics.Color bg) {
+            // Combos render best with their default background, so highlight only the editable
+            // checkbox + value text; the selection still reads as a horizontal band.
+            if (!enabled.isDisposed()) enabled.setBackground(bg);
+            if (!value.isDisposed()) value.setBackground(bg);
         }
 
         private void updateValueEnablement() {

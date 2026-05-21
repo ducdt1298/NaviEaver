@@ -378,7 +378,16 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
                 break;
             case IWorkbenchCommandConstants.EDIT_PASTE:
                 if (presentation instanceof IResultSetEditor rse) {
-                    rse.pasteFromClipboard(null);
+                    // Round 3 audit v2: auto-detect Excel/TSV clipboard. If the clipboard payload
+                    // contains tabs or newlines we treat it as a multi-cell block paste so a 5×3
+                    // selection in Excel maps to a 5×3 region in the grid — matching Navicat.
+                    // Otherwise fall through to the legacy single-value paste which fills every
+                    // selected cell with the same value (useful for "fill column" use cases).
+                    if (clipboardLooksLikeMultiCell()) {
+                        rse.pasteFromClipboard(new ResultSetPasteSettings());
+                    } else {
+                        rse.pasteFromClipboard(null);
+                    }
                 }
                 break;
             case IWorkbenchCommandConstants.EDIT_CUT:
@@ -583,6 +592,26 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
             }
         }
         return null;
+    }
+
+    /**
+     * Round 3 audit v2: peek at the clipboard to decide if Ctrl+V should be routed through the
+     * multi-cell paste path. Excel and other spreadsheets put tab-separated, newline-terminated
+     * text on the clipboard when the user copies a block selection; the presence of either a
+     * tab or a newline is therefore a reliable signal that the user copied something block-like.
+     */
+    private static boolean clipboardLooksLikeMultiCell() {
+        org.eclipse.swt.dnd.Clipboard cb = new org.eclipse.swt.dnd.Clipboard(
+            org.eclipse.swt.widgets.Display.getCurrent());
+        try {
+            Object text = cb.getContents(org.eclipse.swt.dnd.TextTransfer.getInstance());
+            if (text instanceof String s) {
+                return s.indexOf('\t') >= 0 || s.indexOf('\n') >= 0;
+            }
+            return false;
+        } finally {
+            cb.dispose();
+        }
     }
 
     /**
