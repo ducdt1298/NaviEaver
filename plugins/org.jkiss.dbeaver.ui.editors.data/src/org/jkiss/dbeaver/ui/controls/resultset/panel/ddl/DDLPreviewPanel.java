@@ -18,6 +18,7 @@ package org.jkiss.dbeaver.ui.controls.resultset.panel.ddl;
 
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.jface.action.IContributionManager;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.layout.GridData;
@@ -72,6 +73,11 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
     @Override
     public boolean isDirty() {
         return false;
+    }
+
+    @Override
+    public void contributeActions(IContributionManager manager) {
+        // No panel-specific actions yet — the toggle button is contributed at the toolbar level.
     }
 
     @Override
