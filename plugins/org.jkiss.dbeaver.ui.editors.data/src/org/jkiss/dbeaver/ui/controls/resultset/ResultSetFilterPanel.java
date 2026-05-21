@@ -20,8 +20,6 @@ package org.jkiss.dbeaver.ui.controls.resultset;
 import org.eclipse.jface.fieldassist.IContentProposal;
 import org.eclipse.jface.fieldassist.IContentProposalProvider;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.SelectionAdapter;
-import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -60,9 +58,10 @@ import java.util.List;
 class ResultSetFilterPanel extends Composite implements IContentProposalProvider, DBPAdaptable {
 
     private static final String[] OPERATORS = {
-        "=", "!=", "contains", "starts with", "ends with", ">", ">=", "<", "<=", "is null", "is not null"
+        "contains", "=", "!=", "starts with", "ends with", ">", ">=", "<", "<=", "is null", "is not null"
     };
     private static final String[] CONNECTORS = {"and", "or"};
+    private static final int DEFAULT_OPERATOR_INDEX = 0; // "contains"
 
     @NotNull
     private final ResultSetViewer viewer;
@@ -77,12 +76,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final Composite footerRow;
     private final Button applyBtn;
     private final Button resetBtn;
-    private final Button moveUpBtn;
-    private final Button moveDownBtn;
 
     private final List<ConditionRow> conditionRows = new ArrayList<>();
     private boolean conditionsVisible = false;
-    private ConditionRow selectedForMove;
 
     /**
      * Legacy field name kept to satisfy {@code rsv.getFiltersPanel().filtersText} references from
@@ -96,10 +92,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         super(parent, SWT.NONE);
         this.viewer = rsv;
 
+        // Round 3 audit: tight margins — Navicat-style compact panel.
         GridLayout layout = new GridLayout(1, false);
-        layout.marginHeight = 2;
+        layout.marginHeight = 1;
         layout.marginWidth = 2;
-        layout.verticalSpacing = 2;
+        layout.verticalSpacing = 1;
         setLayout(layout);
 
         // Header row: breadcrumb (active source) + Filter toggle + Clear + Refresh.
@@ -108,6 +105,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         GridLayout headerLayout = new GridLayout(4, false);
         headerLayout.marginHeight = 0;
         headerLayout.marginWidth = 0;
+        headerLayout.horizontalSpacing = 2;
         headerRow.setLayout(headerLayout);
 
         breadcrumb = new Label(headerRow, SWT.LEFT);
@@ -145,9 +143,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         conditionsArea.setLayoutData(condGd);
         conditionsArea.setVisible(false);
         GridLayout condLayout = new GridLayout(1, false);
-        condLayout.marginHeight = 4;
-        condLayout.marginWidth = 4;
-        condLayout.verticalSpacing = 4;
+        condLayout.marginHeight = 2;
+        condLayout.marginWidth = 2;
+        condLayout.verticalSpacing = 2;
         conditionsArea.setLayout(condLayout);
 
         rowsHost = new Composite(conditionsArea, SWT.NONE);
@@ -155,28 +153,19 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         GridLayout rowsLayout = new GridLayout(7, false);
         rowsLayout.marginHeight = 0;
         rowsLayout.marginWidth = 0;
-        rowsLayout.verticalSpacing = 2;
-        rowsLayout.horizontalSpacing = 4;
+        rowsLayout.verticalSpacing = 1;
+        rowsLayout.horizontalSpacing = 2;
         rowsHost.setLayout(rowsLayout);
 
         footerRow = new Composite(conditionsArea, SWT.NONE);
         footerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
         RowLayout footerLayout = new RowLayout(SWT.HORIZONTAL);
         footerLayout.center = true;
-        footerLayout.spacing = 6;
+        footerLayout.spacing = 4;
         footerLayout.marginLeft = 0;
-        footerLayout.marginTop = 2;
+        footerLayout.marginTop = 1;
+        footerLayout.marginBottom = 0;
         footerRow.setLayout(footerLayout);
-
-        moveUpBtn = new Button(footerRow, SWT.PUSH);
-        moveUpBtn.setText("↑");
-        moveUpBtn.setToolTipText("Move selected condition up");
-        moveUpBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(-1)));
-
-        moveDownBtn = new Button(footerRow, SWT.PUSH);
-        moveDownBtn.setText("↓");
-        moveDownBtn.setToolTipText("Move selected condition down");
-        moveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(1)));
 
         applyBtn = new Button(footerRow, SWT.PUSH);
         applyBtn.setText("✓ Apply");
@@ -224,27 +213,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         conditionRows.remove(row);
         row.dispose();
         rebuildRowsLayout();
-    }
-
-    private void moveSelected(int delta) {
-        if (selectedForMove == null) {
-            return;
-        }
-        int idx = conditionRows.indexOf(selectedForMove);
-        int newIdx = idx + delta;
-        if (idx < 0 || newIdx < 0 || newIdx >= conditionRows.size()) {
-            return;
-        }
-        conditionRows.remove(idx);
-        conditionRows.add(newIdx, selectedForMove);
-        // SWT widgets keep their physical insertion order, so rebuild via Composite tab order.
-        for (ConditionRow r : conditionRows) {
-            r.moveAbove(null);
-        }
-        for (int i = conditionRows.size() - 1; i >= 0; i--) {
-            conditionRows.get(i).moveAbove(null);
-        }
-        rowsHost.layout(true, true);
     }
 
     private void rebuildRowsLayout() {
@@ -395,7 +363,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             for (String op : OPERATORS) {
                 operator.add(op);
             }
-            operator.select(0);
+            operator.select(DEFAULT_OPERATOR_INDEX);
             operator.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
             operator.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> updateValueEnablement()));
 
@@ -422,18 +390,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             removeBtn.setToolTipText("Remove this condition");
             removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
 
-            // Selecting any cell marks this row as the move-target for the ↑/↓ buttons.
-            SelectionAdapter selectListener = new SelectionAdapter() {
-                @Override
-                public void widgetSelected(SelectionEvent e) {
-                    selectedForMove = ConditionRow.this;
-                }
-            };
-            enabled.addSelectionListener(selectListener);
-            column.addSelectionListener(selectListener);
-            operator.addSelectionListener(selectListener);
-            connector.addSelectionListener(selectListener);
-            value.addListener(SWT.FocusIn, e -> selectedForMove = this);
         }
 
         private void updateValueEnablement() {
@@ -534,22 +490,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             connector.setVisible(!isLast);
         }
 
-        void moveAbove(@Nullable Control before) {
-            enabled.moveAbove(before);
-            column.moveAbove(before);
-            operator.moveAbove(before);
-            value.moveAbove(before);
-            connector.moveAbove(before);
-            addBtn.moveAbove(before);
-            removeBtn.moveAbove(before);
-        }
-
         void reset() {
             enabled.setSelection(true);
             if (column.getItemCount() > 0) {
                 column.select(0);
             }
-            operator.select(0);
+            operator.select(DEFAULT_OPERATOR_INDEX);
             value.setText("");
             connector.select(0);
         }

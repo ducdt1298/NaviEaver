@@ -511,6 +511,12 @@ public abstract class LightGrid extends Canvas {
 
     public void setDrawEmptyArea(boolean drawEmptyArea) {
         this.drawEmptyArea = drawEmptyArea;
+        // Round 3 audit: when we stop painting the legacy gray empty-cell area, force the
+        // widget background to plain white so the unpainted region matches Navicat instead of
+        // showing the default system widget gray.
+        if (!drawEmptyArea && !isDisposed()) {
+            setBackground(getDisplay().getSystemColor(SWT.COLOR_WHITE));
+        }
     }
 
     public boolean isDrawEmptyArea() {

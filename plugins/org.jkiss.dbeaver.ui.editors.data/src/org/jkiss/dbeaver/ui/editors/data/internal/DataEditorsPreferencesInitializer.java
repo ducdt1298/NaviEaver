@@ -65,10 +65,12 @@ public class DataEditorsPreferencesInitializer extends AbstractPreferenceInitial
         // Round 3 Phase 11: don't paint anything past the last data row by default — the area
         // below the last row stays plain background (no grid lines, no alternating row colors).
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_DRAW_EMPTY_CELLS_AREA, false);
-        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_FILTERS, true);
-        // Show the sort arrow on column headers by default so users get visual feedback
-        // for the Navicat-style header-click sorting added in LightGrid.onMouseUp.
-        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_ORDERING, true);
+        // Round 3 audit: Navicat shows a single arrow on a column header ONLY when that column
+        // is actively sorted. Hide the per-header filter funnel and only render the sort arrow
+        // when a sort is applied (RESULT_SET_SHOW_ATTR_ORDERING=false makes the renderer skip the
+        // "sortable but not sorted" placeholder while still drawing ↑/↓ when sortOrder>0).
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_FILTERS, false);
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_ORDERING, false);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_USE_SMOOTH_SCROLLING, true);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_BOOLEAN_AS_CHECKBOX, true);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_WHITESPACE_CHARACTERS, false);
