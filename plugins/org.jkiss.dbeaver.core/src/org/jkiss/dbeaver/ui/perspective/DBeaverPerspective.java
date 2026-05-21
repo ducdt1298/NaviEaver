@@ -56,14 +56,15 @@ public class DBeaverPerspective implements IPerspectiveFactory
         treeFolder.addView(ProjectNavigatorView.VIEW_ID);
         treeFolder.addPlaceholder(TemplatesView.ID);
 
-        // Bottom left.
-        //IPlaceholderFolderLayout bottomLeft = layout.createPlaceholderFolder(
-        IFolderLayout bottomLeft = layout.createFolder(
+        // Bottom left — registered as a placeholder folder so the "Files" (ProjectExplorer)
+        // view doesn't appear in the initial perspective layout. Users can still open it via
+        // Window > Show View, and the placeholder reserves a slot for it to dock back into.
+        IPlaceholderFolderLayout bottomLeft = layout.createPlaceholderFolder(
             BOTTOM_BOTTOM_LEFT,
             IPageLayout.BOTTOM,
             0.7f,
             FOLDER_NAVIGATION);
-        bottomLeft.addView(ProjectExplorerView.VIEW_ID);
+        bottomLeft.addPlaceholder(ProjectExplorerView.VIEW_ID);
         bottomLeft.addPlaceholder(DatabaseBrowserView.VIEW_ID);
 
         // Bottom right.

@@ -325,6 +325,37 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
             log.warn(e);
         }
         initWorkbenchWindows();
+
+        // One-shot hide of the "Files" (Project Explorer) view for workspaces that already
+        // had it docked from a prior DBeaver run. After it fires once, the preference flag
+        // sticks so we never auto-hide it again — users can re-open the view via
+        // Window > Show View and it stays open across launches.
+        hideFilesPanelOnce();
+    }
+
+    private static final String FILES_VIEW_ID = "org.jkiss.dbeaver.core.projectExplorer";
+    private static final String FILES_HIDDEN_PREF = "navieaver.filesPanel.autoHidden";
+
+    private void hideFilesPanelOnce() {
+        var prefs = org.eclipse.core.runtime.preferences.InstanceScope.INSTANCE
+            .getNode("org.jkiss.dbeaver.ui.app.standalone");
+        if (prefs.getBoolean(FILES_HIDDEN_PREF, false)) {
+            return;
+        }
+        try {
+            IWorkbenchWindow window = getWindowConfigurer().getWindow();
+            if (window == null) return;
+            IWorkbenchPage page = window.getActivePage();
+            if (page == null) return;
+            IViewReference ref = page.findViewReference(FILES_VIEW_ID);
+            if (ref != null) {
+                page.hideView(ref);
+            }
+            prefs.putBoolean(FILES_HIDDEN_PREF, true);
+            prefs.flush();
+        } catch (Throwable e) {
+            log.debug("Could not auto-hide Files panel: " + e.getMessage());
+        }
     }
 
     @Override

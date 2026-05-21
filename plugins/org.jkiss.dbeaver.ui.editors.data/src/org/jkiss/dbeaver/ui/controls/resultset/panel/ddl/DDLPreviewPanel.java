@@ -27,6 +27,7 @@ import org.eclipse.swt.widgets.Control;
 import org.jkiss.code.NotNull;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
+import org.jkiss.dbeaver.model.DBPScriptObject;
 import org.jkiss.dbeaver.model.runtime.AbstractJob;
 import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
@@ -39,7 +40,7 @@ import org.jkiss.dbeaver.ui.controls.resultset.IResultSetPresentation;
 import org.jkiss.dbeaver.ui.controls.resultset.ResultSetViewer;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.ResultSetPanelBase;
 
-import java.util.Collections;
+import java.util.Map;
 
 /**
  * Result-set panel that previews the CREATE TABLE / view DDL for the underlying entity.
@@ -155,7 +156,15 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
             protected IStatus run(DBRProgressMonitor monitor) {
                 String ddl;
                 try {
-                    ddl = DBStructUtils.getTableDDL(monitor, entity, Collections.emptyMap(), true);
+                    // OPTION_INCLUDE_COMMENTS alone only emits the inline `-- comment` next to
+                    // each column. OPTION_DDL_SOURCE is what unlocks the trailing block of
+                    // standalone COMMENT ON TABLE / COMMENT ON COLUMN statements in PostgreSQL
+                    // (and most other dialects). Set both so the panel matches Navicat.
+                    Map<String, Object> options = Map.of(
+                        DBPScriptObject.OPTION_INCLUDE_COMMENTS, true,
+                        DBPScriptObject.OPTION_DDL_SOURCE, true
+                    );
+                    ddl = DBStructUtils.getTableDDL(monitor, entity, options, true);
                 } catch (DBException e) {
                     log.debug("Error generating DDL for " + entity.getName(), e);
                     ddl = "-- Error generating DDL: " + e.getMessage();

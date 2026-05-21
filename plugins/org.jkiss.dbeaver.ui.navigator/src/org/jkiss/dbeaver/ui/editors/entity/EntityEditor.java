@@ -611,7 +611,12 @@ public class EntityEditor extends MultiPageDatabaseEditor
 
             EntityEditorsRegistry editorsRegistry = EntityEditorsRegistry.getInstance();
 
-            // Add object editor page
+            // Navicat-style: contributions positioned at additions_start (Data tab for tables, etc.)
+            // are added BEFORE the main Properties editor so they appear to the left of Properties
+            // in the tab strip and become the default landing tab when the editor opens.
+            addContributions(EntityEditorDescriptor.POSITION_START);
+
+            // Add object editor page (Properties)
             EntityEditorDescriptor defaultEditor = editorsRegistry.getMainEntityEditor(databaseObject, this);
             hasPropertiesEditor = false;
             if (defaultEditor != null) {
@@ -631,12 +636,9 @@ public class EntityEditor extends MultiPageDatabaseEditor
             }
         }
 
-        // Add contributed pages
+        // Add remaining contributed pages (after Properties).
         addContributions(EntityEditorDescriptor.POSITION_PROPS);
-        addContributions(EntityEditorDescriptor.POSITION_START);
         addContributions(EntityEditorDescriptor.POSITION_MIDDLE);
-
-        // Add contributed pages
         addContributions(EntityEditorDescriptor.POSITION_END);
 
         if (databaseObject != null) {
@@ -647,11 +649,12 @@ public class EntityEditor extends MultiPageDatabaseEditor
             ));
         }
 
+        // Tab activation: only honor an explicit input-supplied page id. The per-class
+        // "remembered" defaults (editorDefaults.pageId) used to favour Properties because that
+        // was historically the leftmost tab — now that the Data tab is leftmost we always
+        // want it as the landing tab on open, so the cached preference is ignored.
         String defPageId = editorInput.getDefaultPageId();
         String defFolderId = editorInput.getDefaultFolderId();
-        if (defPageId == null && editorDefaults != null) {
-            defPageId = editorDefaults.pageId;
-        }
         if (defPageId != null) {
             IEditorPart defEditorPage = editorMap.get(defPageId);
             if (defEditorPage != null) {

@@ -23,7 +23,6 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
-import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.*;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
@@ -96,7 +95,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final Composite rowsHost;
     private final Composite footerRow;
     private final Button applyBtn;
-    private final Button resetBtn;
     private final Button moveUpBtn;
     private final Button moveDownBtn;
 
@@ -172,46 +170,55 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         rowsLayout.horizontalSpacing = 2;
         rowsHost.setLayout(rowsLayout);
 
+        // Footer — left-aligned cluster: [↑] [↓] [✓ Apply]
+        // Reset has been removed: the per-row ✕ button + the "is null/not null" operators
+        // cover the same use case, so a dedicated Reset just adds visual noise.
         footerRow = new Composite(conditionsArea, SWT.NONE);
         footerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-        RowLayout footerLayout = new RowLayout(SWT.HORIZONTAL);
-        footerLayout.center = true;
-        footerLayout.spacing = 4;
-        footerLayout.marginLeft = 0;
-        footerLayout.marginTop = 1;
-        footerLayout.marginBottom = 0;
+        GridLayout footerLayout = new GridLayout(3, false);
+        footerLayout.marginWidth = 0;
+        footerLayout.marginHeight = 0;
+        footerLayout.horizontalSpacing = 4;
+        footerLayout.verticalSpacing = 0;
+        footerLayout.marginTop = 2;
         footerRow.setLayout(footerLayout);
 
+        GridData mvUpGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        mvUpGd.widthHint = 22;
+        mvUpGd.heightHint = 22;
         moveUpBtn = new Button(footerRow, SWT.PUSH);
-        moveUpBtn.setText("↑");
+        moveUpBtn.setImage(DBeaverIcons.getImage(UIIcon.ARROW_UP));
+        moveUpBtn.setLayoutData(mvUpGd);
         moveUpBtn.setToolTipText("Move the focused condition up");
         moveUpBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(-1)));
 
+        GridData mvDownGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        mvDownGd.widthHint = 22;
+        mvDownGd.heightHint = 22;
         moveDownBtn = new Button(footerRow, SWT.PUSH);
-        moveDownBtn.setText("↓");
+        moveDownBtn.setImage(DBeaverIcons.getImage(UIIcon.ARROW_DOWN));
+        moveDownBtn.setLayoutData(mvDownGd);
         moveDownBtn.setToolTipText("Move the focused condition down");
         moveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(1)));
 
+        // Apply — icon + text, primary action.
         applyBtn = new Button(footerRow, SWT.PUSH);
-        applyBtn.setText("✓");
+        applyBtn.setImage(DBeaverIcons.getImage(UIIcon.OK_MARK));
+        applyBtn.setText("Apply");
+        applyBtn.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
         applyBtn.setToolTipText("Apply all enabled conditions to the result set");
         applyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applyConditions()));
 
-        resetBtn = new Button(footerRow, SWT.PUSH);
-        resetBtn.setText("↺");
-        resetBtn.setToolTipText("Reset — remove all conditions and reload data");
-        resetBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
-            conditionRows.forEach(ConditionRow::dispose);
-            conditionRows.clear();
-            selectedRow = null;
-            addConditionRow(null);
-            applyConditions();
-        }));
 
-        // Initialize highlight colors before the first row is added (otherwise selectRow runs
-        // with null colors). Use the standard list-selection color for the highlighted row so it
-        // visually stands out without clashing with the host theme.
-        selectionBg = getDisplay().getSystemColor(SWT.COLOR_INFO_BACKGROUND);
+        // Highlight color for the focused condition row. Matches the #e6f0f7 Tree/Table
+        // selection accent set in e4-dbeaver_prefstyle.css so the row blends with the rest
+        // of the Navicat-toned workbench instead of using the system tooltip yellow.
+        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(230, 240, 247));
+        addDisposeListener(e -> {
+            if (selectionBg != null && !selectionBg.isDisposed()) {
+                selectionBg.dispose();
+            }
+        });
         defaultBg = null; // null = inherit container background
 
         // Always have at least one row so the user has somewhere to type.
@@ -335,7 +342,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         boolean canFilter = enable && viewer.supportsDataFilter();
         filterToggle.setEnabled(canFilter);
         applyBtn.setEnabled(canFilter);
-        resetBtn.setEnabled(canFilter);
         moveUpBtn.setEnabled(canFilter);
         moveDownBtn.setEnabled(canFilter);
         // Refresh the column dropdowns in case the model changed underneath us.
@@ -426,13 +432,22 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             connector.select(0);
             connector.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
 
+            // Clean glyph-style icons (just "+" / "✕" shapes, no extra decoration).
+            GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+            addGd.widthHint = 22;
+            addGd.heightHint = 22;
             addBtn = new Button(parent, SWT.PUSH);
-            addBtn.setText("+");
+            addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
+            addBtn.setLayoutData(addGd);
             addBtn.setToolTipText("Add another condition");
             addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> addConditionRow(this)));
 
+            GridData removeGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+            removeGd.widthHint = 22;
+            removeGd.heightHint = 22;
             removeBtn = new Button(parent, SWT.PUSH);
-            removeBtn.setText("✕");
+            removeBtn.setImage(DBeaverIcons.getImage(UIIcon.CLOSE));
+            removeBtn.setLayoutData(removeGd);
             removeBtn.setToolTipText("Remove this condition");
             removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
 

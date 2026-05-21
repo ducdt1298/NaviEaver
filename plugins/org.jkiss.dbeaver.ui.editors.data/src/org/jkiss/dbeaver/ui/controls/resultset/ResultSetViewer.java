@@ -43,6 +43,7 @@ import org.eclipse.swt.layout.*;
 import org.eclipse.swt.widgets.*;
 import org.eclipse.ui.*;
 import org.eclipse.ui.actions.CompoundContributionItem;
+import org.eclipse.ui.commands.ICommandService;
 import org.eclipse.ui.internal.IWorkbenchGraphicConstants;
 import org.eclipse.ui.internal.WorkbenchImages;
 import org.eclipse.ui.menus.CommandContributionItem;
@@ -1140,6 +1141,14 @@ public class ResultSetViewer extends Viewer
                     child.redraw();
                 }
             }
+        }
+        // Refresh the contributed toggle commands (e.g. the bottom-bar DDL button) so
+        // their checked state mirrors the actual panel visibility — without this they
+        // only update when the user clicks them and drift out of sync if the panel is
+        // closed via its tab X or via another action.
+        ICommandService commandService = site.getService(ICommandService.class);
+        if (commandService != null) {
+            commandService.refreshElements(ResultSetHandlerTogglePanel.CMD_TOGGLE_PANEL, null);
         }
     }
 
