@@ -196,7 +196,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         addConditionRow(null);
 
         // Legacy edit-control alias — exposed via getEditControl/filtersText for other code paths.
-        filtersText = filterToggle;
+        // ToolItem is not a Control so we use the parent ToolBar instead.
+        filtersText = headerToolbar;
     }
 
     private void setConditionsVisible(boolean visible) {
