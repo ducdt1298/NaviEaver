@@ -1464,7 +1464,7 @@
              toolbar so the user's eye lands on it at the far right of the bottom bar. -->
         <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl">
             <command commandId="org.jkiss.dbeaver.core.resultset.grid.togglePanel"
-                     icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/sql/sql_text.svg"
+                     icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/sql/sql_preview.svg"
                      label="DDL"
                      mode="FORCE_TEXT"
                      style="toggle"

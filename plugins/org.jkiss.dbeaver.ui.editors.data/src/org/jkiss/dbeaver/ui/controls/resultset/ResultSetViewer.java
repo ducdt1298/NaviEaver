@@ -2018,10 +2018,10 @@ public class ResultSetViewer extends Viewer
 
         {
             ToolBar rsToolbar = new ToolBar(statusBar, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            // Refresh
+            // Refresh — icon-only on the bottom bar; the tooltip still carries the full command label.
             getAutoRefresh().populateRefreshButton(
                 rsToolbar,
-                ActionUtils.findCommandName(IWorkbenchCommandConstants.FILE_REFRESH),
+                null,
                 ResultSetMessages.controls_resultset_viewer_action_refresh + " (" +
                     ActionUtils.findCommandDescription(IWorkbenchCommandConstants.FILE_REFRESH, getSite(), true) + ")",
                 UIIcon.REFRESH,

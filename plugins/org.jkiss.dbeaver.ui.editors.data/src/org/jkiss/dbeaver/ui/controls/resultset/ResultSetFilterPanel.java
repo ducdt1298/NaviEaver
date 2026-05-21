@@ -140,10 +140,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // Round 3 audit v2: header now hosts just ONE prominent Filter toggle icon — the
         // breadcrumb (table name) is shown elsewhere by the entity editor, and clear / refresh
         // are reachable from the bottom toolbar and the row-level [✕] / Reset buttons.
-        headerToolbar = new ToolBar(this, SWT.FLAT | SWT.HORIZONTAL);
+        // SWT.RIGHT on the ToolBar so the "Filter" caption renders to the right of the icon
+        // rather than wrapping underneath it.
+        headerToolbar = new ToolBar(this, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
         headerToolbar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
         filterToggle = new ToolItem(headerToolbar, SWT.CHECK);
         filterToggle.setImage(DBeaverIcons.getImage(UIIcon.FILTER));
+        filterToggle.setText("Filter");
         filterToggle.setToolTipText("Show / hide the filter conditions");
         filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(
             e -> setConditionsVisible(filterToggle.getSelection())));

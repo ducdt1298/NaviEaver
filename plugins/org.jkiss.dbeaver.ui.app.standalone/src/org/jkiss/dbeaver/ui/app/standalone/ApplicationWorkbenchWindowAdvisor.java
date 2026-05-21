@@ -526,7 +526,9 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
 
     @NotNull
     protected String computeProductTitle() {
-        return GeneralUtils.getProductTitle();
+        // NaviEaver carries its own version independent of the DBeaver engine it's built on;
+        // display both so it's obvious which upstream version the build is layered on.
+        return "NaviEaver 0.0.1 (Powered by DBeaver " + GeneralUtils.getPlainVersion() + ")";
     }
 
 }

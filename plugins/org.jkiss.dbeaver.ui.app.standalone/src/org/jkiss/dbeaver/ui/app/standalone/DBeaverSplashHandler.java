@@ -85,9 +85,10 @@ public final class DBeaverSplashHandler extends BasicSplashHandler {
             }
             e.gc.setFont(boldFont);
             e.gc.setForeground(getForeground());
-            e.gc.drawText(GeneralUtils.getPlainVersion(), versionCoord.x, versionCoord.y, true);
+            e.gc.drawText("NaviEaver 0.0.1", versionCoord.x, versionCoord.y, true);
             e.gc.setFont(normalFont);
-            e.gc.drawText("Author: ducdt1298", versionCoord.x, versionCoord.y + versionInfoSize + 4, true);
+            e.gc.drawText("DBeaver " + GeneralUtils.getPlainVersion() + " — Build by ducdt1298",
+                versionCoord.x, versionCoord.y + versionInfoSize + 4, true);
         });
     }
 

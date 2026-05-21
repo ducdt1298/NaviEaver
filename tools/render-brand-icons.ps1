@@ -267,7 +267,7 @@ function Write-Splash {
     # Author credit, lower-left.
     $byFont = [System.Drawing.Font]::new('Segoe UI', 9.0, [System.Drawing.FontStyle]::Regular)
     $byBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x60, 0x6b, 0x77))
-    $g.DrawString('build by ducdt1298', $byFont, $byBrush, 28.0, 252.0)
+    $g.DrawString('Build by ducdt1298', $byFont, $byBrush, 28.0, 252.0)
 
     # Accent rule above the runtime progress strip the launcher draws.
     $accent = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x3a, 0xa6, 0xb9))
