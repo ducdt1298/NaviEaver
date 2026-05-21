@@ -978,6 +978,9 @@ public class SpreadsheetPresentation extends AbstractPresentation
         useNativeNumbersFormat = controller.getPreferenceStore().getBoolean(ModelPreferences.RESULT_NATIVE_NUMERIC_FORMAT);
 
         spreadsheet.setColumnScrolling(!getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_USE_SMOOTH_SCROLLING));
+        // Round 3 Phase 11: Navicat-style empty area handling — when the pref is false, the grid
+        // does NOT paint backgrounds or lines past the last data row / right of the last column.
+        spreadsheet.setDrawEmptyArea(getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_DRAW_EMPTY_CELLS_AREA));
         gridValueFormat = CommonUtils.valueOf(DBDDisplayFormat.class, getPreferenceStore().getString(ResultSetPreferences.RESULT_GRID_VALUE_FORMAT), DBDDisplayFormat.UI);
 
         spreadsheet.setRedraw(false);
@@ -3171,7 +3174,11 @@ public class SpreadsheetPresentation extends AbstractPresentation
         @Override
         public Object getGridOption(String option) {
             if (OPTION_EXCLUDE_COLUMN_NAME_FOR_WIDTH_CALC.equals(option)) {
-                return calcColumnWidthByValue;
+                // Round 3 Phase 10: always include the column header text in width calculation.
+                // GridColumn.pack() already takes max(header, value) — we just need to make sure
+                // computeHeaderWidth() doesn't shrink the header to a single character even when
+                // RESULT_SET_CALC_COLUMN_WIDTH_BY_VALUES is enabled.
+                return false;
             }
             return null;
         }

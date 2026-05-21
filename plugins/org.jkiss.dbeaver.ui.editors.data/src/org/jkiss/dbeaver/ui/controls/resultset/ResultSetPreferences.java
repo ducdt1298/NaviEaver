@@ -49,6 +49,10 @@ public final class ResultSetPreferences {
     // When false, suppress all hint icons (PK/FK/NOT NULL/etc.) on column headers for a cleaner Navicat-style look.
     // Hint icons are still shown inside cells via getCellHints — this only affects the header strip.
     public static final String RESULT_SET_SHOW_HEADER_HINT_ICONS = "resultset.show.headerHintIcons"; //$NON-NLS-1$
+    // When false, stop painting empty-cell backgrounds and grid lines past the last data row /
+    // right of the last column. Gives the result-set a clean Navicat-like look where the
+    // area beyond the data is plain background.
+    public static final String RESULT_SET_DRAW_EMPTY_CELLS_AREA = "resultset.draw.emptyCellsArea"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ATTR_FILTERS = "resultset.show.attFilters"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ATTR_ORDERING = "resultset.show.attrOrder"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_DESCRIPTION = "resultset.show.columnDescription"; //$NON-NLS-1$

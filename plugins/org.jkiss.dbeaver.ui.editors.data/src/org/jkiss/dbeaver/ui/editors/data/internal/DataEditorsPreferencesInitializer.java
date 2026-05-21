@@ -62,6 +62,9 @@ public class DataEditorsPreferencesInitializer extends AbstractPreferenceInitial
         // by default. Header keeps only the column name + sort arrow + filter button.
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_ICONS, false);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_HEADER_HINT_ICONS, false);
+        // Round 3 Phase 11: don't paint anything past the last data row by default — the area
+        // below the last row stays plain background (no grid lines, no alternating row colors).
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_DRAW_EMPTY_CELLS_AREA, false);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_FILTERS, true);
         // Show the sort arrow on column headers by default so users get visual feedback
         // for the Navicat-style header-click sorting added in LightGrid.onMouseUp.

@@ -223,6 +223,13 @@ public abstract class LightGrid extends Canvas {
 
     private int maxColumnDefWidth = 1000;
 
+    /**
+     * Round 3 Phase 11: when false, the grid stops painting empty-cell backgrounds and grid lines
+     * past the last data row / right of the last column. Default true preserves the legacy
+     * full-client-area look.
+     */
+    private boolean drawEmptyArea = true;
+
     private final GridColumnRenderer columnHeaderRenderer;
     private final GridRowRenderer rowHeaderRenderer;
     private final GridCellRenderer cellRenderer;
@@ -500,6 +507,14 @@ public abstract class LightGrid extends Canvas {
 
     public void setMaxColumnDefWidth(int maxColumnDefWidth) {
         this.maxColumnDefWidth = maxColumnDefWidth;
+    }
+
+    public void setDrawEmptyArea(boolean drawEmptyArea) {
+        this.drawEmptyArea = drawEmptyArea;
+    }
+
+    public boolean isDrawEmptyArea() {
+        return drawEmptyArea;
     }
 
     private void collectRowsFromElements(
@@ -2453,7 +2468,8 @@ public abstract class LightGrid extends Canvas {
                     x += width;
                 }
 
-                if (x < clientArea.width && !isSingleCellPaint) {
+                if (x < clientArea.width && !isSingleCellPaint && drawEmptyArea) {
+                    // Round 3 Phase 11: skip the empty fill right of the last column when drawEmptyArea is off.
                     drawEmptyCell(gc, x, y, clientArea.width - x + 1, itemHeight);
                 }
 
@@ -2519,7 +2535,9 @@ public abstract class LightGrid extends Canvas {
                         x += width;
                     }
                 }
-            } else if (!isSingleCellPaint) {
+            } else if (!isSingleCellPaint && drawEmptyArea) {
+                // Round 3 Phase 11: when drawEmptyArea is off, skip painting empty rows below the
+                // last data row entirely so the area below the data stays plain background.
 
                 if (rowHeaderVisible) {
                     //row header is actually painted later
@@ -2571,9 +2589,18 @@ public abstract class LightGrid extends Canvas {
                 height -= headerHeight;
             }
 
+            // Round 3 Phase 11: when drawEmptyArea is off, cap line drawing to only the data rows.
+            int dataRowsFromTop = Math.max(0, getItemCount() - getTopIndex());
+            int rowsToDrawLinesFor = drawEmptyArea
+                ? visibleRows
+                : Math.min(visibleRows, dataRowsFromTop);
+            int verticalLineHeight = drawEmptyArea
+                ? height
+                : Math.min(height, rowsToDrawLinesFor * (itemHeight + 1));
+
             // Draw horizontal lines
             y = startY;
-            for (int i = 0; i < visibleRows; i++) {
+            for (int i = 0; i < rowsToDrawLinesFor; i++) {
                 y += itemHeight + 1;
                 gc.drawLine(startX + 1, y, startX + width, y);
             }
@@ -2591,7 +2618,7 @@ public abstract class LightGrid extends Canvas {
                 if (x < leftSpan) {
                     continue;
                 }
-                gc.drawLine(x, startY + 1, x, startY + height);
+                gc.drawLine(x, startY + 1, x, startY + verticalLineHeight);
             }
         }
 
