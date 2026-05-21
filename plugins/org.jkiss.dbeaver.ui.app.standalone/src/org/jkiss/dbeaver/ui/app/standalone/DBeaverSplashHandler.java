@@ -83,11 +83,14 @@ public final class DBeaverSplashHandler extends BasicSplashHandler {
                 // See https://github.com/eclipse-platform/eclipse.platform.ui/blob/d0eb817372ead45fff370ae91560344e88b793b6/bundles/org.eclipse.ui.workbench/eclipseui/org/eclipse/ui/internal/Workbench.java#L910-L925
                 e.gc.drawImage(image, 0, 0);
             }
+            // Splash PNG already shows the "NaviEaver / Powered by DBeaver" wordmark.
+            // We only paint version + author credit on top — two compact lines below the
+            // wordmark so nothing overlaps the title.
             e.gc.setFont(boldFont);
             e.gc.setForeground(getForeground());
-            e.gc.drawText("NaviEaver 0.0.1", versionCoord.x, versionCoord.y, true);
+            e.gc.drawText("Version 0.0.1", versionCoord.x, versionCoord.y, true);
             e.gc.setFont(normalFont);
-            e.gc.drawText("DBeaver " + GeneralUtils.getPlainVersion() + " — Build by ducdt1298",
+            e.gc.drawText("Based on DBeaver " + GeneralUtils.getPlainVersion() + " — Build by ducdt1298",
                 versionCoord.x, versionCoord.y + versionInfoSize + 4, true);
         });
     }

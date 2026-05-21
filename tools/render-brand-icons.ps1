@@ -264,18 +264,17 @@ function Write-Splash {
     $g.DrawString('NaviEaver', $titleFont, $titleBrush, 128.0, 32.0)
     $g.DrawString('Powered by DBeaver', $subtitleFont, $subBrush, 130.0, 76.0)
 
-    # Author credit, lower-left.
-    $byFont = [System.Drawing.Font]::new('Segoe UI', 9.0, [System.Drawing.FontStyle]::Regular)
-    $byBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x60, 0x6b, 0x77))
-    $g.DrawString('Build by ducdt1298', $byFont, $byBrush, 28.0, 252.0)
+    # NOTE: version + author credit are NOT baked in here — DBeaverSplashHandler paints
+    # them at runtime via the `versionInfoCoord` rect in plugin.xml so we can bump the
+    # version string in code without re-rendering this PNG.
 
     # Accent rule above the runtime progress strip the launcher draws.
     $accent = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x3a, 0xa6, 0xb9))
     $g.FillRectangle($accent, 0, 285, $w, 2)
     $accent.Dispose()
 
-    $titleFont.Dispose(); $subtitleFont.Dispose(); $byFont.Dispose()
-    $titleBrush.Dispose(); $subBrush.Dispose(); $byBrush.Dispose()
+    $titleFont.Dispose(); $subtitleFont.Dispose()
+    $titleBrush.Dispose(); $subBrush.Dispose()
     $g.Dispose()
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()

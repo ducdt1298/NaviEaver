@@ -28,8 +28,8 @@
             <property name="windowImages" value="/icons/navieaver16.png,/icons/navieaver32.png,/icons/navieaver48.png,/icons/navieaver64.png,/icons/navieaver256.png"/>
             <property name="appName" value="navieaver"/>
             <property name="appEdition" value="ce"/>
-            <property name="versionInfoCoord" value="154,53"/>
-            <property name="versionInfoSize" value="8"/>
+            <property name="versionInfoCoord" value="130,110"/>
+            <property name="versionInfoSize" value="9"/>
             <property name="startupMessageRect" value="60,270,270,21"/>
             <property name="startupProgressRect" value="3,291,594,6"/>
             <property name="startupForegroundColor" value="31,51,71"/>
