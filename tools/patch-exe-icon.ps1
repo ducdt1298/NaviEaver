@@ -122,3 +122,26 @@ try {
     [void][Win32ResUpdate]::EndUpdateResourceW($h, $true)
     throw
 }
+
+# Notify Windows Shell so Explorer drops its cached old icon for this file.
+# Without this the resource update is correct on disk but Explorer keeps showing
+# the previous icon until its cache evicts (can take a long time, or never).
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class NaviShellNotify {
+    [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+    public static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+}
+"@ -ErrorAction SilentlyContinue
+try {
+    $ptr = [System.Runtime.InteropServices.Marshal]::StringToHGlobalUni($ExePath)
+    # SHCNE_UPDATEITEM = 0x2000, SHCNF_PATHW = 0x0005
+    [NaviShellNotify]::SHChangeNotify(0x2000, 0x0005, $ptr, [IntPtr]::Zero)
+    # SHCNE_ASSOCCHANGED = 0x08000000 — re-evaluate file associations globally.
+    [NaviShellNotify]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    [System.Runtime.InteropServices.Marshal]::FreeHGlobal($ptr)
+    Write-Host "Shell notified - Explorer should pick up the new icon."
+} catch {
+    Write-Host "Could not notify shell: $($_.Exception.Message)"
+}
