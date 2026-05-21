@@ -34,8 +34,8 @@ import org.jkiss.dbeaver.model.DBUtils;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
 import org.jkiss.dbeaver.model.data.DBDDataFilter;
 import org.jkiss.dbeaver.model.sql.SQLUtils;
-import org.jkiss.dbeaver.model.struct.DBSDataContainer;
-import org.jkiss.dbeaver.model.struct.DBSEntity;
+import org.jkiss.dbeaver.ui.DBeaverIcons;
+import org.jkiss.dbeaver.ui.UIIcon;
 import org.jkiss.utils.CommonUtils;
 
 import java.util.ArrayList;
@@ -89,19 +89,21 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     @NotNull
     private final ResultSetViewer viewer;
 
-    private final Label breadcrumb;
-    private final Button filterToggle;
-    private final Button clearBtn;
-    private final Button refreshBtn;
+    private final ToolItem filterToggle;
+    private final ToolBar headerToolbar;
 
     private final Composite conditionsArea;
     private final Composite rowsHost;
     private final Composite footerRow;
     private final Button applyBtn;
     private final Button resetBtn;
+    private final Button moveUpBtn;
+    private final Button moveDownBtn;
 
     private final List<ConditionRow> conditionRows = new ArrayList<>();
     private boolean conditionsVisible = false;
+    @Nullable
+    private ConditionRow selectedRow;
 
     /**
      * Legacy field name kept to satisfy {@code rsv.getFiltersPanel().filtersText} references from
@@ -122,45 +124,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         layout.verticalSpacing = 1;
         setLayout(layout);
 
-        // Header row: breadcrumb (active source) + Filter toggle + Clear + Refresh.
-        Composite headerRow = new Composite(this, SWT.NONE);
-        headerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-        GridLayout headerLayout = new GridLayout(4, false);
-        headerLayout.marginHeight = 0;
-        headerLayout.marginWidth = 0;
-        headerLayout.horizontalSpacing = 2;
-        headerRow.setLayout(headerLayout);
-
-        // Round 3 audit: Filter toggle moved to the LEFT so it's the first thing the eye lands on
-        // (Navicat puts its Filter button in the same prominent spot). Breadcrumb stretches in
-        // the middle, Clear / Refresh stay on the right.
-        filterToggle = new Button(headerRow, SWT.PUSH);
-        filterToggle.setText("▼ Filter");
-        filterToggle.setToolTipText("Show / hide the per-column filter editor");
-        filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> setConditionsVisible(!conditionsVisible)));
-
-        breadcrumb = new Label(headerRow, SWT.LEFT);
-        breadcrumb.setText(ResultSetViewer.DEFAULT_QUERY_TEXT);
-        breadcrumb.setLayoutData(new GridData(GridData.FILL_HORIZONTAL | GridData.VERTICAL_ALIGN_CENTER));
-
-        clearBtn = new Button(headerRow, SWT.PUSH);
-        clearBtn.setText("✕");
-        clearBtn.setToolTipText("Clear all filter conditions");
-        clearBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
-            conditionRows.forEach(ConditionRow::dispose);
-            conditionRows.clear();
-            addConditionRow(null);
-            applyConditions();
-        }));
-
-        refreshBtn = new Button(headerRow, SWT.PUSH);
-        refreshBtn.setText("↻");
-        refreshBtn.setToolTipText("Refresh data");
-        refreshBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
-            if (!viewer.isRefreshInProgress()) {
-                viewer.refreshData(null);
-            }
-        }));
+        // Round 3 audit v2: header now hosts just ONE prominent Filter toggle icon — the
+        // breadcrumb (table name) is shown elsewhere by the entity editor, and clear / refresh
+        // are reachable from the bottom toolbar and the row-level [✕] / Reset buttons.
+        headerToolbar = new ToolBar(this, SWT.FLAT | SWT.HORIZONTAL);
+        headerToolbar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+        filterToggle = new ToolItem(headerToolbar, SWT.CHECK);
+        filterToggle.setImage(DBeaverIcons.getImage(UIIcon.FILTER));
+        filterToggle.setToolTipText("Show / hide the filter conditions");
+        filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(
+            e -> setConditionsVisible(filterToggle.getSelection())));
 
         // Conditions area — hidden by default. Toggling the Filter button shows it.
         conditionsArea = new Composite(this, SWT.NONE);
@@ -193,6 +166,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         footerLayout.marginBottom = 0;
         footerRow.setLayout(footerLayout);
 
+        moveUpBtn = new Button(footerRow, SWT.PUSH);
+        moveUpBtn.setText("↑");
+        moveUpBtn.setToolTipText("Move the focused condition up");
+        moveUpBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(-1)));
+
+        moveDownBtn = new Button(footerRow, SWT.PUSH);
+        moveDownBtn.setText("↓");
+        moveDownBtn.setToolTipText("Move the focused condition down");
+        moveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(1)));
+
         applyBtn = new Button(footerRow, SWT.PUSH);
         applyBtn.setText("✓ Apply");
         applyBtn.setToolTipText("Apply all enabled conditions to the result set");
@@ -204,6 +187,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         resetBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
             conditionRows.forEach(ConditionRow::dispose);
             conditionRows.clear();
+            selectedRow = null;
             addConditionRow(null);
             applyConditions();
         }));
@@ -219,8 +203,29 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         conditionsVisible = visible;
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
         conditionsArea.setVisible(visible);
-        filterToggle.setText(visible ? "▲ Filter" : "▼ Filter");
+        filterToggle.setSelection(visible);
         getParent().getParent().layout(true, true);
+    }
+
+    private void moveSelected(int delta) {
+        if (selectedRow == null) {
+            return;
+        }
+        int idx = conditionRows.indexOf(selectedRow);
+        int newIdx = idx + delta;
+        if (idx < 0 || newIdx < 0 || newIdx >= conditionRows.size()) {
+            return;
+        }
+        ConditionRow moving = selectedRow;
+        conditionRows.remove(idx);
+        conditionRows.add(newIdx, moving);
+        // Re-apply the physical insertion order in the host composite so the visual order matches
+        // the list order. Moving each row to the bottom in list order is the simplest way to
+        // re-stack without disposing & re-creating widgets.
+        for (ConditionRow r : conditionRows) {
+            r.moveBelow(null);
+        }
+        rebuildRowsLayout();
     }
 
     private void addConditionRow(@Nullable ConditionRow after) {
@@ -304,27 +309,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         if (isDisposed()) {
             return;
         }
-        filterToggle.setEnabled(enable && viewer.supportsDataFilter());
-        clearBtn.setEnabled(enable && viewer.supportsDataFilter());
-        applyBtn.setEnabled(enable && viewer.supportsDataFilter());
-        resetBtn.setEnabled(enable && viewer.supportsDataFilter());
-        refreshBtn.setEnabled(true);
+        boolean canFilter = enable && viewer.supportsDataFilter();
+        filterToggle.setEnabled(canFilter);
+        applyBtn.setEnabled(canFilter);
+        resetBtn.setEnabled(canFilter);
+        moveUpBtn.setEnabled(canFilter);
+        moveDownBtn.setEnabled(canFilter);
         // Refresh the column dropdowns in case the model changed underneath us.
         for (ConditionRow row : conditionRows) {
             row.refreshColumns();
         }
-        updateActiveQueryDisplayText(computeBreadcrumbText());
-    }
-
-    @NotNull
-    private String computeBreadcrumbText() {
-        DBSDataContainer dc = viewer.getDataContainer();
-        if (dc instanceof DBSEntity entity) {
-            return entity.getName();
-        } else if (dc != null) {
-            return dc.getName();
-        }
-        return ResultSetViewer.DEFAULT_QUERY_TEXT;
     }
 
     void setFilterValue(@NotNull String whereCondition) {
@@ -337,7 +331,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
     @NotNull
     Control getEditControl() {
-        return filterToggle;
+        return headerToolbar;
     }
 
     @NotNull
@@ -346,11 +340,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     }
 
     public void updateActiveQueryDisplayText(@NotNull String displayName) {
-        if (breadcrumb == null || breadcrumb.isDisposed()) {
-            return;
-        }
-        breadcrumb.setText(CommonUtils.truncateString(displayName, 200));
-        breadcrumb.getParent().layout();
+        // No-op: the breadcrumb label was removed in the audit-3 slim pass.
     }
 
     @Override
@@ -423,6 +413,17 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             removeBtn.setToolTipText("Remove this condition");
             removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
 
+            // Track which row is "selected" for the footer ↑/↓ buttons. Any focus or click on
+            // the row's controls marks it as the move target.
+            org.eclipse.swt.widgets.Listener selectMe = e -> selectedRow = this;
+            enabled.addListener(SWT.Selection, selectMe);
+            column.addListener(SWT.Selection, selectMe);
+            column.addListener(SWT.FocusIn, selectMe);
+            operator.addListener(SWT.Selection, selectMe);
+            operator.addListener(SWT.FocusIn, selectMe);
+            value.addListener(SWT.FocusIn, selectMe);
+            connector.addListener(SWT.Selection, selectMe);
+            connector.addListener(SWT.FocusIn, selectMe);
         }
 
         private void updateValueEnablement() {
@@ -591,6 +592,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 return "'" + SQLUtils.escapeString(dataSource, value) + "'";
             }
             return "'" + value.replace("'", "''") + "'";
+        }
+
+        void moveBelow(@Nullable org.eclipse.swt.widgets.Control before) {
+            enabled.moveBelow(before);
+            column.moveBelow(before);
+            operator.moveBelow(before);
+            value.moveBelow(before);
+            connector.moveBelow(before);
+            addBtn.moveBelow(before);
+            removeBtn.moveBelow(before);
         }
 
         void updateRoleVisibility(boolean isLast, boolean canRemove) {

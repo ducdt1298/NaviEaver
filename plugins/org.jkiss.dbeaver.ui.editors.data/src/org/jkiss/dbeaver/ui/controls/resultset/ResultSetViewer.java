@@ -1993,17 +1993,28 @@ public class ResultSetViewer extends Viewer
     private void createStatusBar0(@NotNull Composite parent) {
         ActionUtils.addPropertyEvaluationRequestListener(propertyEvaluationRequestListener);
 
+        // Round 3 audit v2: 3-cell GridLayout so the DDL toggle can be truly pinned to the right
+        // edge regardless of how wide the window is. Col 0 holds the legacy left-flowing widgets
+        // (refresh button, main toolbar, status labels), col 1 is a stretching spacer, col 2 is
+        // the DDL toolbar with HORIZONTAL_ALIGN_END.
         statusBar = new ConComposite(parent, SWT.NONE);
         statusBar.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        GridLayout statusGrid = new GridLayout(3, false);
+        statusGrid.marginHeight = 0;
+        statusGrid.marginWidth = 0;
+        statusGrid.horizontalSpacing = 4;
+        statusBar.setLayout(statusGrid);
+
+        Composite leftCluster = new Composite(statusBar, SWT.NONE);
+        leftCluster.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING | GridData.VERTICAL_ALIGN_CENTER));
         RowLayout toolbarsLayout = new RowLayout(SWT.HORIZONTAL);
-        //toolbarsLayout.marginTop = 0;
-        //toolbarsLayout.marginBottom = 0;
         toolbarsLayout.marginLeft = 0;
         toolbarsLayout.center = true;
         toolbarsLayout.wrap = true;
         toolbarsLayout.pack = true;
-        //toolbarsLayout.fill = true;
-        statusBar.setLayout(toolbarsLayout);
+        leftCluster.setLayout(toolbarsLayout);
+        // Local var so the rest of this method keeps appending widgets to the left flowing cluster.
+        final Composite statusBar = leftCluster;
 
         {
             ToolBar rsToolbar = new ToolBar(statusBar, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
@@ -2130,17 +2141,19 @@ public class ResultSetViewer extends Viewer
             }
         }
 
-        // Round 3 audit: DDL toggle pinned to the far right of the status bar via a dedicated
-        // toolbar after all other status widgets so it sits at the right edge instead of being
-        // mixed in with the navigator/edit/export buttons in the middle.
-        {
-            ToolBarManager ddlToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            menuService.populateContributionManager(ddlToolBarManager, "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl");
-            ddlToolBarManager.update(true);
-            ToolBar ddlBar = ddlToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(ddlBar);
-            toolbarList.add(ddlToolBarManager);
-        }
+        // Round 3 audit v2: pin DDL toggle to col 2 of the outer 3-col status grid with a
+        // stretching spacer in col 1. This makes the DDL button hug the right edge of the
+        // status bar regardless of how many widgets the left cluster contains.
+        Label rightSpacer = new Label(this.statusBar, SWT.NONE);
+        rightSpacer.setLayoutData(new GridData(GridData.FILL_HORIZONTAL | GridData.GRAB_HORIZONTAL));
+
+        ToolBarManager ddlToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
+        menuService.populateContributionManager(ddlToolBarManager, "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl");
+        ddlToolBarManager.update(true);
+        ToolBar ddlBar = ddlToolBarManager.createControl(this.statusBar);
+        ddlBar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_END | GridData.VERTICAL_ALIGN_CENTER));
+        CSSUtils.markConnectionTypeColor(ddlBar);
+        toolbarList.add(ddlToolBarManager);
 
         statusBarLayoutJob.schedule(10);
     }
