@@ -3074,6 +3074,19 @@ public class ResultSetViewer extends Viewer
 
                 manager.add(new Separator());
 
+                // Quick filter/sort actions at top level (Navicat-style discoverability).
+                // When right-clicking on a data cell, show the most useful actions immediately
+                // instead of forcing the user to drill into Filters/Order submenus.
+                if (menuLocation == ContextMenuLocation.DATA
+                    && attr != null
+                    && row != null
+                    && supportsDataFilter()
+                    && (decoratorFeatures & IResultSetDecorator.FEATURE_FILTERS) != 0)
+                {
+                    fillQuickFilterSortMenu(manager, attr);
+                    manager.add(new Separator());
+                }
+
                 // Filters and View
                 if ((decoratorFeatures & IResultSetDecorator.FEATURE_FILTERS) != 0) {
                     MenuManager filtersMenu = new MenuManager(
@@ -3756,6 +3769,35 @@ public class ResultSetViewer extends Viewer
             for (DBDBinaryFormatter formatter : DBConstants.BINARY_FORMATS) {
                 manager.add(new BinaryFormatAction(this, formatter, attribute));
             }
+        }
+    }
+
+    /**
+     * Top-level quick filter & sort actions promoted from the Filters/Order submenus.
+     * Adds Filter by value / Exclude value / Sort ASC / Sort DESC inline to make
+     * the most common operations one click away when right-clicking a cell.
+     */
+    private void fillQuickFilterSortMenu(
+        @NotNull IMenuManager manager,
+        @NotNull DBDAttributeBinding attribute
+    ) {
+        DBCLogicalOperator[] operators = attribute.getValueHandler().getSupportedOperators(attribute);
+        // Only emit value-based filter actions when we can read a non-null cell value
+        // (FilterByAttributeType.VALUE.getValue returns null for null cells, in which case the action is meaningless).
+        boolean hasCellValue = FilterByAttributeType.VALUE.getValue(this, attribute, DBCLogicalOperator.EQUALS, true) != null;
+        if (hasCellValue) {
+            if (ArrayUtils.contains(operators, DBCLogicalOperator.EQUALS)) {
+                manager.add(new FilterByAttributeAction(this, DBCLogicalOperator.EQUALS, FilterByAttributeType.VALUE, attribute));
+            }
+            if (ArrayUtils.contains(operators, DBCLogicalOperator.NOT_EQUALS)) {
+                manager.add(new FilterByAttributeAction(this, DBCLogicalOperator.NOT_EQUALS, FilterByAttributeType.VALUE, attribute));
+            }
+        }
+        manager.add(new OrderByAttributeAction(this, attribute, ColumnOrder.ASC));
+        manager.add(new OrderByAttributeAction(this, attribute, ColumnOrder.DESC));
+        DBDAttributeConstraint constraint = model.getDataFilter().getConstraint(attribute);
+        if (constraint != null && constraint.hasCondition()) {
+            manager.add(new FilterResetAttributeAction(this, attribute));
         }
     }
 
