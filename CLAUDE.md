@@ -6,6 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 DBeaver Community Edition — a multi-platform database tool built as an Eclipse RCP / OSGi application. Java 21 source/target. Apache 2.0.
 
+### NaviEaver fork
+
+This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver** (build by ducdt1298). The branch is `navicat-data-tab`. Key facts:
+
+- **Display branding only.** Plugin IDs (`org.jkiss.dbeaver.*`), MANIFEST `Bundle-Vendor`, license headers, copyright lines, web/email URLs, and the "Try DBeaver PRO" promo all still say DBeaver — legal credit to upstream is intentional.
+- **Versioning.** Window title and About blurb show `NaviEaver 0.0.1 (Powered by DBeaver 26.1.0)`. The 0.0.1 string is hard-coded in [ApplicationWorkbenchWindowAdvisor.computeProductTitle()](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/ApplicationWorkbenchWindowAdvisor.java), [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties), and [DBeaverSplashHandler.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/DBeaverSplashHandler.java); the DBeaver engine version still flows from the bundle version. To bump NaviEaver alone, change those three places.
+- **Launcher / archive name.** [product/community/pom.xml](product/community/pom.xml) sets `<rootFolders>` to `navieaver` on all platforms and `archiveFileName=navieaver-ce-${dbeaver-version}`. [product/community/DBeaver.product](product/community/DBeaver.product) has `<launcher name="navieaver">` and references `navieaver.ico/.icns/.xpm`. `appName=navieaver` in [plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml).
+- **Brand assets** live in [product/community/icons/navieaver.*](product/community/icons/) and [plugins/org.jkiss.dbeaver.ui.app.standalone/icons/navieaver*.png](plugins/org.jkiss.dbeaver.ui.app.standalone/icons/). All rendered from [product/community/icons/navieaver-master.svg](product/community/icons/navieaver-master.svg) via `tools/render-brand-icons.ps1` — edit the SVG, re-run the script, never hand-edit the rasters.
+
 ## Build
 
 The build is **Maven (Tycho)**, not plain `mvn`. It requires sibling repositories cloned next to this one in the same workspace dir. The helper scripts handle this:
@@ -36,17 +45,29 @@ Tycho is incremental for unchanged bundles only across module-level cache; `clea
 
 Build logs land in `C:\Users\duc01\Desktop\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
 
-### Built artefact + JRE copy
+### Built artefact + post-build steps
 
 The launcher artefact lands at:
 
 ```
-product\community\target\products\org.jkiss.dbeaver.core.product\win32\win32\x86_64\<launcherFolder>\<launcherFolder>.exe
+product\community\target\products\org.jkiss.dbeaver.core.product\win32\win32\x86_64\navieaver\navieaver.exe
 ```
 
-`<launcherFolder>` matches the `appName` property in [plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml) — on this branch it is `navieaver` (the NaviEaver rebrand).
+The folder name is forced by `<rootFolders>` in [product/community/pom.xml](product/community/pom.xml); the .exe name comes from `<launcher name="navieaver">` in [product/community/DBeaver.product](product/community/DBeaver.product).
 
-The launcher needs a JRE next to itself. Tycho doesn't bundle one — the assistant copies it from the installed DBeaver:
+Three post-build steps are needed before the launcher is usable:
+
+**1. Patch the .exe icon.** Tycho's launcher branding does **not** reliably embed `navieaver.ico` into the Equinox launcher binary — without the patch Explorer/taskbar show the stock Eclipse leaf icon. Run:
+
+```powershell
+& 'C:\Users\duc01\Desktop\dbeaver\tools\patch-exe-icon.ps1' `
+    -ExePath '...\navieaver\navieaver.exe' `
+    -IcoPath 'C:\Users\duc01\Desktop\dbeaver\product\community\icons\navieaver.ico'
+```
+
+The script uses Win32 `BeginUpdateResource` / `UpdateResource` / `EndUpdateResource` to replace the RT_ICON and RT_GROUP_ICON entries in the PE file, then broadcasts `SHChangeNotify(SHCNE_UPDATEITEM)` so Explorer drops its cached old icon.
+
+**2. Copy the JRE.** Tycho doesn't bundle one — copy from the installed DBeaver:
 
 ```powershell
 $src = 'C:\Users\duc01\AppData\Local\DBeaver\jre'
@@ -55,7 +76,9 @@ if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
 Copy-Item -Path $src -Destination $dst -Recurse
 ```
 
-The launcher executable is `navieaver\navieaver.exe`. Running it without `navieaver\jre\bin\javaw.exe` present gives the dialog *"A Java Runtime Environment (JRE) or Java Development Kit (JDK) must be available in order to run DBeaver."* and exits. Re-copy the JRE after every `clean package` since `product/community/target` is wiped each build.
+Running the launcher without `navieaver\jre\bin\javaw.exe` present gives the dialog *"A Java Runtime Environment (JRE) or Java Development Kit (JDK) must be available in order to run DBeaver."* and exits. Re-copy after every `clean package` since `product/community/target` is wiped each build.
+
+**3. Verify (optional).** `tools/capture-window.ps1` screenshots the currently focused NaviEaver window to `C:\Users\duc01\Desktop\dbeaver-build-logs\navieaver-window.png` — useful for visually confirming UI changes after a build.
 
 ## Tests
 
@@ -102,6 +125,46 @@ Each supported DB is a pair of plugins under `plugins/org.jkiss.dbeaver.ext.<db>
 
 Two parsers coexist: JSQLParser (legacy/utility) and ANTLR4-based grammars under `org.jkiss.dbeaver.model.lsm` (Language Server Model — the newer semantic parser used for completion, refactoring, hints). When working on completion/semantic features prefer the LSM path; when working on syntax-only transforms, JSQLParser may already cover it.
 
+## NaviEaver customizations
+
+What this fork has changed vs. stock DBeaver — keep these in mind so a future edit doesn't accidentally regress them. All in addition to the brand-string changes above.
+
+### Result set / data editor
+
+- **Navicat-style Filter panel** ([ResultSetFilterPanel.java](plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/controls/resultset/ResultSetFilterPanel.java)) — replaced the upstream WHERE-text + history popup. Inline per-condition editor (checkbox | column | op | value | connector | + | ✕). Header has a `Filter` toggle (icon + text) plus a sister `Sort` toggle.
+- **Sort panel** (same file, after the `// Sort panel` divider) — inline editor with rows of `column / ASC|DESC / + / ✕`. Reads/writes `DBDAttributeConstraint.orderPosition` + `orderDescending`. Apply triggers `viewer.setDataFilter(..., true)` so data reloads in the new order.
+- **DDL preview panel** ([DDLPreviewPanel.java](plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/controls/resultset/panel/ddl/DDLPreviewPanel.java)) — bottom panel toggle `DDL` on the status bar. Passes `OPTION_INCLUDE_COMMENTS=true` **and** `OPTION_DDL_SOURCE=true` to `DBStructUtils.getTableDDL` so the output includes both inline `-- column comment` *and* the trailing block of `COMMENT ON TABLE` / `COMMENT ON COLUMN` statements. Closes the value-view panel on activation.
+- **Bottom toolbar** ([ResultSetViewer.java](plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/controls/resultset/ResultSetViewer.java) — consolidated into a single icon-only status-bar toolbar (refresh + nav + edit + export, then DDL toggle pinned to the right edge via a 3-cell GridLayout with a stretching spacer).
+- **DDL toggle uses `sql_preview.svg`** ([plugin.xml](plugins/org.jkiss.dbeaver.ui.editors.data/plugin.xml), `toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl`) with `mode="FORCE_TEXT"` so it always renders as icon + "DDL".
+- **Panel toggle state sync** ([ResultSetViewer.updatePanelsButtons](plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/controls/resultset/ResultSetViewer.java)) — calls `ICommandService.refreshElements(CMD_TOGGLE_PANEL, null)` so the contributed toolbar toggle (DDL button) stays in sync when the panel is closed via its tab X.
+- **No row striping by default** ([DataEditorsPreferencesInitializer.java](plugins/org.jkiss.dbeaver.ui.editors.data/src/org/jkiss/dbeaver/ui/editors/data/internal/DataEditorsPreferencesInitializer.java)) — `RESULT_SET_SHOW_ODD_ROWS` default is `false`.
+
+### Workbench layout / chrome
+
+- **Light theme by default** ([plugin_customization.ini](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin_customization.ini)) — `org.eclipse.e4.ui.css.swt.theme/themeid = org.eclipse.e4.ui.css.theme.e4_classic`.
+- **Navicat-tone CSS** ([e4-dbeaver_prefstyle.css](plugins/org.jkiss.dbeaver.core/css/e4-dbeaver_prefstyle.css), block titled "NaviEaver Navicat-tone palette") — soft cool-gray surfaces (`#fafbfc`), teal-blue selection accent (`#e6f0f7`).
+- **Files (Project Explorer) hidden** — initial perspective uses a placeholder folder ([DBeaverPerspective.java](plugins/org.jkiss.dbeaver.core/src/org/jkiss/dbeaver/ui/perspective/DBeaverPerspective.java)); for workspaces with cached state, [ApplicationWorkbenchWindowAdvisor.hideFilesPanelOnce](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/ApplicationWorkbenchWindowAdvisor.java) hides it once and stores the preference `navieaver.filesPanel.autoHidden=true` to never undo a user's later re-open.
+- **Navigator size column hidden** ([UINavigatorPreferencesInitializer.java](plugins/org.jkiss.dbeaver.ui.navigator/src/org/jkiss/dbeaver/ui/internal/UINavigatorPreferencesInitializer.java)) — `NAVIGATOR_SHOW_STATISTICS_INFO` default `false`, so the `16K / 32K` size annotation next to each table is hidden.
+- **Window foreground color** ([plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml)) — `startupForegroundColor=31,51,71` (dark) instead of stock `231,231,231` (light) so splash overlay text is legible on the white NaviEaver splash.
+
+### Entity editor tabs
+
+- **Data tab first.** [EntityEditor.addPages()](plugins/org.jkiss.dbeaver.ui.navigator/src/org/jkiss/dbeaver/ui/editors/entity/EntityEditor.java) was rewired to call `addContributions(POSITION_START)` *before* `addEditorTab(defaultEditor)`. The cached per-class `editorDefaults.pageId` lookup is also bypassed so every opened table lands on Data, not Properties (Properties was historically the default just because it was leftmost).
+
+### Splash + brand
+
+- Splash PNG is rendered by `tools/render-brand-icons.ps1` with the NaviEaver mark + "Powered by DBeaver" + "Build by ducdt1298" baked in. `DBeaverSplashHandler` paints two lines on top at runtime: `NaviEaver 0.0.1` (bold) and `DBeaver <plain version> — Build by ducdt1298` (normal).
+- About-dialog hero image is `navieaver_about.png`; About blurb is in [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties).
+
+### Helper scripts ([tools/](tools/))
+
+| Script | Purpose |
+|---|---|
+| `render-brand-icons.ps1` | Re-rasterise all NaviEaver icons (.ico/.icns/.xpm/.png/splash.png) from `navieaver-master.svg` using GDI+. Run after editing the SVG. |
+| `patch-exe-icon.ps1` | Post-build: inject `navieaver.ico` into the launcher PE file's resource table and notify the Shell. **Must run after every clean build.** |
+| `capture-window.ps1` | Screenshot the focused `NaviEaver*` window for visual diffing. |
+| `build.cmd` / `build.sh` | Upstream Tycho wrapper — unchanged. |
+
 ## Workflow conventions
 
 - All development happens on `devel`. `master` tracks recent stable releases. PRs target `devel` (see [docs/devel.txt](docs/devel.txt)).
@@ -115,3 +178,8 @@ Two parsers coexist: JSQLParser (legacy/utility) and ANTLR4-based grammars under
 - Adding a new package to a bundle without exporting it in `MANIFEST.MF` compiles in the IDE (split packages, friend access) but fails the Tycho build, which honors OSGi visibility.
 - Tests are `eclipse-test-plugin`, not standard surefire — they run inside an OSGi runtime via the headless product. Plain JUnit-from-IDE works only if you launch with the right PDE test configuration; `mvnw` is the reliable path.
 - The IDE workspace is generated by `generate_workspace.{sh,cmd}` which calls `../idea-rcp-launch-config-generator` — that's a separate non-public repo. Without it, set up the workspace manually in Eclipse PDE by importing `plugins/`, `features/`, `product/`, and `test/` as existing projects, plus the sibling `dbeaver-common` plugins.
+- **Tycho ignores the `<launcher><win><ico>` element.** The build copies the stock Equinox launcher executable verbatim, so `navieaver.exe` ships with the Eclipse leaf icon unless you run `tools/patch-exe-icon.ps1` afterwards. Don't skip this step — the on-disk icon is correct after patching even though Windows Explorer may still show the old one until its cache evicts.
+- **Windows Explorer icon cache** keeps showing the previous icon even after the .exe resource is overwritten. The patcher script already calls `SHChangeNotify(SHCNE_UPDATEITEM + SHCNE_ASSOCCHANGED)` — usually a folder refresh (F5) is enough; if not, run `ie4uinit.exe -show` or `Stop-Process explorer -Force` (Explorer auto-restarts).
+- **Renaming the launcher.** Three places must stay in sync: `<launcher name=...>` in [DBeaver.product](product/community/DBeaver.product), `<rootFolders>` in [product/community/pom.xml](product/community/pom.xml), and `appName` in [plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml). The pom.xml is the one most people forget — without updating it the output folder stays as the old name even though the .exe inside is renamed.
+- **Per-class "last used tab" memory was disabled** ([EntityEditor.addPages](plugins/org.jkiss.dbeaver.ui.navigator/src/org/jkiss/dbeaver/ui/editors/entity/EntityEditor.java)) — if you re-enable `editorDefaults.pageId` lookup, existing workspaces will jump back to Properties on every open, defeating the "Data tab first" behavior.
+- **Comments in the DDL panel** require **both** `OPTION_INCLUDE_COMMENTS` and `OPTION_DDL_SOURCE` set to true. `OPTION_INCLUDE_COMMENTS` alone only emits inline `-- comment`; the standalone `COMMENT ON COLUMN` block is gated by `OPTION_DDL_SOURCE` inside [PostgreTableManagerBase.addObjectExtraActions](plugins/org.jkiss.dbeaver.ext.postgresql/src/org/jkiss/dbeaver/ext/postgresql/edit/PostgreTableManagerBase.java) (`if (isDDL || !table.isPersisted())`).
