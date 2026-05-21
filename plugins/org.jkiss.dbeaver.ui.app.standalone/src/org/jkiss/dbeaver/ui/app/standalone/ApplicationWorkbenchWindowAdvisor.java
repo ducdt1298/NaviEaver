@@ -149,7 +149,10 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         IWorkbenchWindowConfigurer configurer = getWindowConfigurer();
         configurer.setInitialSize(new Point(displaySize.width * 3 / 4, displaySize.height * 3 / 4));
         configurer.setShowCoolBar(true);
-        configurer.setShowStatusLine(true);
+        // Eclipse system status line removed — DBeaver/NaviEaver shows its own row-count /
+        // query-timing indicators in the result-set bottom bar; the system bar (ICT, en_US)
+        // is redundant chrome.
+        configurer.setShowStatusLine(false);
         configurer.setShowPerspectiveBar(true);
         configurer.setShowProgressIndicator(true);
         configurer.configureEditorAreaDropListener(new EditorAreaDropAdapter());
@@ -326,20 +329,63 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         }
         initWorkbenchWindows();
 
-        // One-shot hide of the "Files" (Project Explorer) view for workspaces that already
-        // had it docked from a prior DBeaver run. After it fires once, the preference flag
-        // sticks so we never auto-hide it again — users can re-open the view via
-        // Window > Show View and it stays open across launches.
-        hideFilesPanelOnce();
+        // One-shot hide of "Files" (Project Explorer) and "Projects" (Project Navigator)
+        // views for workspaces that had them docked from a prior DBeaver run. Each fires
+        // independently and stores its own preference flag — users can re-open either
+        // view via Window > Show View later and it stays open across launches.
+        hideViewOnce(FILES_VIEW_ID, FILES_HIDDEN_PREF, "Files panel");
+        hideViewOnce(PROJECTS_VIEW_ID, PROJECTS_HIDDEN_PREF, "Projects tab");
+
+        // Eclipse 4's e4xmi application model overrides the IWorkbenchWindowConfigurer
+        // setShowStatusLine(false) we set in preWindowOpen, so the bottom trim (ICT /
+        // en_US / perspective dropdown) keeps rendering. Walk the e4 model and force-hide
+        // the bottom trim bar so the workspace gets back the vertical space.
+        hideBottomTrim();
     }
 
     private static final String FILES_VIEW_ID = "org.jkiss.dbeaver.core.projectExplorer";
     private static final String FILES_HIDDEN_PREF = "navieaver.filesPanel.autoHidden";
+    private static final String PROJECTS_VIEW_ID = "org.jkiss.dbeaver.core.projectNavigator";
+    private static final String PROJECTS_HIDDEN_PREF = "navieaver.projectsTab.autoHidden";
 
-    private void hideFilesPanelOnce() {
+    private void hideBottomTrim() {
+        try {
+            IWorkbenchWindow window = getWindowConfigurer().getWindow();
+            if (!(window instanceof org.eclipse.ui.internal.WorkbenchWindow wbWindow)) return;
+            org.eclipse.e4.ui.workbench.modeling.EModelService modelService =
+                wbWindow.getService(org.eclipse.e4.ui.workbench.modeling.EModelService.class);
+            if (modelService == null) return;
+            org.eclipse.e4.ui.model.application.ui.basic.MWindow model = wbWindow.getModel();
+            if (model == null) return;
+            // Hide the StatusLine element (where ICT / en_US / general status messages live).
+            org.eclipse.e4.ui.model.application.ui.MUIElement statusLine =
+                modelService.find(org.eclipse.ui.internal.WorkbenchWindow.STATUS_LINE_ID, model);
+            if (statusLine != null) {
+                statusLine.setToBeRendered(false);
+                statusLine.setVisible(false);
+            }
+            // Hide the bottom trim CONTAINER itself (perspective dropdown, build progress,
+            // etc.) so the whole bottom strip disappears, not just the status line content.
+            org.eclipse.e4.ui.model.application.ui.MUIElement bottomTrim =
+                modelService.find("org.eclipse.ui.trim.status", model);
+            if (bottomTrim != null) {
+                bottomTrim.setToBeRendered(false);
+                bottomTrim.setVisible(false);
+                if (bottomTrim.getWidget() instanceof org.eclipse.swt.widgets.Composite comp) {
+                    org.eclipse.swt.widgets.Composite parent = comp.getParent();
+                    comp.setVisible(false);
+                    if (parent != null) parent.layout(true, true);
+                }
+            }
+        } catch (Throwable e) {
+            log.debug("Could not hide bottom trim: " + e.getMessage());
+        }
+    }
+
+    private void hideViewOnce(String viewId, String prefKey, String label) {
         var prefs = org.eclipse.core.runtime.preferences.InstanceScope.INSTANCE
             .getNode("org.jkiss.dbeaver.ui.app.standalone");
-        if (prefs.getBoolean(FILES_HIDDEN_PREF, false)) {
+        if (prefs.getBoolean(prefKey, false)) {
             return;
         }
         try {
@@ -347,14 +393,14 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
             if (window == null) return;
             IWorkbenchPage page = window.getActivePage();
             if (page == null) return;
-            IViewReference ref = page.findViewReference(FILES_VIEW_ID);
+            IViewReference ref = page.findViewReference(viewId);
             if (ref != null) {
                 page.hideView(ref);
             }
-            prefs.putBoolean(FILES_HIDDEN_PREF, true);
+            prefs.putBoolean(prefKey, true);
             prefs.flush();
         } catch (Throwable e) {
-            log.debug("Could not auto-hide Files panel: " + e.getMessage());
+            log.debug("Could not auto-hide " + label + ": " + e.getMessage());
         }
     }
 

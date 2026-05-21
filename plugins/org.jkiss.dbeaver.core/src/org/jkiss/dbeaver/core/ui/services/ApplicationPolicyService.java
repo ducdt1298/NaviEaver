@@ -19,7 +19,6 @@ package org.jkiss.dbeaver.core.ui.services;
 import org.eclipse.core.commands.Command;
 import org.eclipse.ui.commands.ICommandService;
 import org.jkiss.code.NotNull;
-import org.jkiss.dbeaver.registry.ApplicationPolicyProvider;
 
 public class ApplicationPolicyService {
 
@@ -28,8 +27,6 @@ public class ApplicationPolicyService {
     private static final String INSTALL_NEW_SOFTWARE_COMMAND = "org.eclipse.equinox.p2.ui.sdk.install"; //$NON-NLS-1$
     private static final String SHOW_MARKETPLACE_COMMAND = "org.eclipse.epp.mpc.ui.command.showMarketplaceWizard"; //$NON-NLS-1$
     private static final String UPDATE_SOFTWARE_COMMAND = "org.eclipse.equinox.p2.ui.sdk.update"; //$NON-NLS-1$
-    private static final String POLICY_SOFTWARE_INSTALL_DISABLED = "policy.software.install.disabled"; //$NON-NLS-1$
-    private static final String POLICY_SOFTWARE_UPDATE_DISABLED = "policy.software.update.disabled"; //$NON-NLS-1$
 
     private ApplicationPolicyService() {
         // no implementation
@@ -45,18 +42,15 @@ public class ApplicationPolicyService {
     }
 
     /**
-     * The method designed to reconcile standard command by specific
-     *
-     * @param commandService - service
+     * The method designed to reconcile standard command by specific.
+     * NaviEaver: app update is always disabled — branding/customizations would be wiped by
+     * pulling stock DBeaver from upstream P2 sites. Driver download (Maven, separate code
+     * path) is unaffected.
      */
     public void disableStandardProductModification(@NotNull ICommandService commandService) {
-        if (ApplicationPolicyProvider.getInstance().isPolicyEnabled(POLICY_SOFTWARE_INSTALL_DISABLED)) {
-            disableCommand(commandService, INSTALL_NEW_SOFTWARE_COMMAND);
-            disableCommand(commandService, SHOW_MARKETPLACE_COMMAND); 
-        }
-        if (ApplicationPolicyProvider.getInstance().isPolicyEnabled(POLICY_SOFTWARE_UPDATE_DISABLED)) {
-            disableCommand(commandService, UPDATE_SOFTWARE_COMMAND);
-        }
+        disableCommand(commandService, INSTALL_NEW_SOFTWARE_COMMAND);
+        disableCommand(commandService, SHOW_MARKETPLACE_COMMAND);
+        disableCommand(commandService, UPDATE_SOFTWARE_COMMAND);
     }
 
     private void disableCommand(@NotNull ICommandService commandService, @NotNull String commandName) {
@@ -68,10 +62,10 @@ public class ApplicationPolicyService {
     }
 
     /**
-     * Return true, if software install/update policy enabled
+     * Return true, if software install/update policy enabled.
+     * NaviEaver: always true (see {@link #disableStandardProductModification}).
      */
     public boolean isInstallUpdateDisabled() {
-        return ApplicationPolicyProvider.getInstance().isPolicyEnabled(POLICY_SOFTWARE_INSTALL_DISABLED)
-            || ApplicationPolicyProvider.getInstance().isPolicyEnabled(POLICY_SOFTWARE_UPDATE_DISABLED);
+        return true;
     }
 }

@@ -53,7 +53,9 @@ public class DBeaverPerspective implements IPerspectiveFactory
             0.30f,
             editorArea);
         treeFolder.addView(DatabaseNavigatorView.VIEW_ID);
-        treeFolder.addView(ProjectNavigatorView.VIEW_ID);
+        // Projects tab hidden in the initial layout — registered as a placeholder so the
+        // user can still open it via Window > Show View, and it docks back here.
+        treeFolder.addPlaceholder(ProjectNavigatorView.VIEW_ID);
         treeFolder.addPlaceholder(TemplatesView.ID);
 
         // Bottom left — registered as a placeholder folder so the "Files" (ProjectExplorer)
