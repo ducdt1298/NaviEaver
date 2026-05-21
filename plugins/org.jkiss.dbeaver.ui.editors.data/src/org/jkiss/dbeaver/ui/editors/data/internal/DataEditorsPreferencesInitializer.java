@@ -58,7 +58,10 @@ public class DataEditorsPreferencesInitializer extends AbstractPreferenceInitial
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ODD_ROWS, true);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_HIGHLIGHT_SELECTED_ROWS, true);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_CELL_ICONS, true);
-        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_ICONS, true);
+        // Phase 5: cleaner Navicat-style header — hide the per-data-type icon and the hint icons (PK/FK/NOT NULL)
+        // by default. Header keeps only the column name + sort arrow + filter button.
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_ICONS, false);
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_HEADER_HINT_ICONS, false);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_ATTR_FILTERS, true);
         // Show the sort arrow on column headers by default so users get visual feedback
         // for the Navicat-style header-click sorting added in LightGrid.onMouseUp.
@@ -75,7 +78,10 @@ public class DataEditorsPreferencesInitializer extends AbstractPreferenceInitial
         PrefUtils.setDefaultPreferenceValue(
             store, ResultSetPreferences.RESULT_SET_COLUMN_HEADER_EXTRA,
             ResultSetPreferences.ColumnHeaderExtraContent.NOTHING.name());
-        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_CALC_COLUMN_WIDTH_BY_VALUES, false);
+        // Phase 6: auto-fit column width by content (Navicat-style). When true, GridColumn.pack uses
+        // max(header_width, longest_visible_value_width) capped by RESULT_SET_MAX_COLUMN_DEF_WIDTH (default 30%).
+        // Without this, every column is sized to a fixed default which wastes space on short-value columns.
+        PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_CALC_COLUMN_WIDTH_BY_VALUES, true);
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_SHOW_CONNECTION_NAME, false);
         
         PrefUtils.setDefaultPreferenceValue(store, ResultSetPreferences.RESULT_SET_FILTER_AUTO_COMPLETE_PROPOSIAL, true);

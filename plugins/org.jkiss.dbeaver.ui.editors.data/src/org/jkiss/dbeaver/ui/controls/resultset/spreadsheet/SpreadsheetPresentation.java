@@ -129,6 +129,7 @@ public class SpreadsheetPresentation extends AbstractPresentation
     private boolean supportsAttributeFilter;
     private boolean autoFetchSegments;
     private boolean showAttributeIcons;
+    private boolean showHeaderHintIcons;
     private ResultSetPreferences.ColumnHeaderExtraContent columnHeaderExtra;
     private Map<DBDAttributeBinding, String> columnTypeDescriptions = Collections.emptyMap();
     private boolean calcColumnWidthByValue;
@@ -933,6 +934,7 @@ public class SpreadsheetPresentation extends AbstractPresentation
 
         showAttrOrdering = preferenceStore.getBoolean(ResultSetPreferences.RESULT_SET_SHOW_ATTR_ORDERING);
         showAttributeIcons = controller.getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_SHOW_ATTR_ICONS);
+        showHeaderHintIcons = controller.getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_SHOW_HEADER_HINT_ICONS);
         String headerExtraStr = getPreferenceStore().getString(ResultSetPreferences.RESULT_SET_COLUMN_HEADER_EXTRA);
         if (CommonUtils.isEmpty(headerExtraStr)) {
             // Backward compatibility: check old boolean preference
@@ -2933,6 +2935,10 @@ public class SpreadsheetPresentation extends AbstractPresentation
         @Nullable
         @Override
         public List<IGridHint> getColumnHints(@NotNull IGridItem element, int options) {
+            // Phase 5: simplified Navicat-style headers — skip header hint icons (PK/FK/NOT NULL...) by default.
+            if (!showHeaderHintIcons) {
+                return null;
+            }
             DBDAttributeBinding attr = element instanceof IGridColumn gc ? getAttributeFromGrid(gc, null) : null;
             if (attr == null) {
                 return null;

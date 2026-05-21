@@ -46,6 +46,9 @@ public final class ResultSetPreferences {
     public static final String RESULT_SET_HIGHLIGHT_SELECTED_ROWS = "resultset.highlight.selectedRows"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_CELL_ICONS = "resultset.show.cellIcons"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ATTR_ICONS = "resultset.show.attIcons"; //$NON-NLS-1$
+    // When false, suppress all hint icons (PK/FK/NOT NULL/etc.) on column headers for a cleaner Navicat-style look.
+    // Hint icons are still shown inside cells via getCellHints — this only affects the header strip.
+    public static final String RESULT_SET_SHOW_HEADER_HINT_ICONS = "resultset.show.headerHintIcons"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ATTR_FILTERS = "resultset.show.attFilters"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ATTR_ORDERING = "resultset.show.attrOrder"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_DESCRIPTION = "resultset.show.columnDescription"; //$NON-NLS-1$
