@@ -57,11 +57,34 @@ import java.util.List;
  */
 class ResultSetFilterPanel extends Composite implements IContentProposalProvider, DBPAdaptable {
 
+    // Navicat-style operator list. Order matters — DEFAULT_OPERATOR_INDEX points at "contains".
     private static final String[] OPERATORS = {
-        "contains", "=", "!=", "starts with", "ends with", ">", ">=", "<", "<=", "is null", "is not null"
+        "=",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">=",
+        "contains",
+        "contains (case insensitive)",
+        "does not contain",
+        "does not contain (case insensitive)",
+        "begin with",
+        "does not begin with",
+        "end with",
+        "does not end with",
+        "is null",
+        "is not null",
+        "is empty",
+        "is not empty",
+        "is between",
+        "is not between",
+        "is in list",
+        "is not in list",
+        "[Custom]"
     };
+    private static final int DEFAULT_OPERATOR_INDEX = 6; // "contains"
     private static final String[] CONNECTORS = {"and", "or"};
-    private static final int DEFAULT_OPERATOR_INDEX = 0; // "contains"
 
     @NotNull
     private final ResultSetViewer viewer;
@@ -108,14 +131,17 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         headerLayout.horizontalSpacing = 2;
         headerRow.setLayout(headerLayout);
 
+        // Round 3 audit: Filter toggle moved to the LEFT so it's the first thing the eye lands on
+        // (Navicat puts its Filter button in the same prominent spot). Breadcrumb stretches in
+        // the middle, Clear / Refresh stay on the right.
+        filterToggle = new Button(headerRow, SWT.PUSH);
+        filterToggle.setText("▼ Filter");
+        filterToggle.setToolTipText("Show / hide the per-column filter editor");
+        filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> setConditionsVisible(!conditionsVisible)));
+
         breadcrumb = new Label(headerRow, SWT.LEFT);
         breadcrumb.setText(ResultSetViewer.DEFAULT_QUERY_TEXT);
         breadcrumb.setLayoutData(new GridData(GridData.FILL_HORIZONTAL | GridData.VERTICAL_ALIGN_CENTER));
-
-        filterToggle = new Button(headerRow, SWT.PUSH);
-        filterToggle.setText("Filter ▼");
-        filterToggle.setToolTipText("Show / hide the per-column filter editor");
-        filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> setConditionsVisible(!conditionsVisible)));
 
         clearBtn = new Button(headerRow, SWT.PUSH);
         clearBtn.setText("✕");
@@ -193,7 +219,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         conditionsVisible = visible;
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
         conditionsArea.setVisible(visible);
-        filterToggle.setText(visible ? "Filter ▲" : "Filter ▼");
+        filterToggle.setText(visible ? "▲ Filter" : "▼ Filter");
         getParent().getParent().layout(true, true);
     }
 
@@ -245,7 +271,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private String buildWhereClause() {
         StringBuilder sb = new StringBuilder();
         DBPDataSource dataSource = viewer.getDataSource();
-        boolean first = true;
+        // The connector on row N joins row N to row N+1 (Navicat semantics: the connector
+        // displayed at the END of a row chains it to the NEXT row). When we serialize, we
+        // therefore need to remember the previous emitted row's connector and prepend it
+        // before the next emitted fragment.
+        String pendingConnector = null;
         for (ConditionRow row : conditionRows) {
             if (!row.enabled.getSelection() || row.selectedAttr() == null) {
                 continue;
@@ -254,11 +284,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             if (CommonUtils.isEmpty(fragment)) {
                 continue;
             }
-            if (!first) {
-                sb.append(" ").append(row.connector.getText()).append(" ");
+            if (pendingConnector != null) {
+                sb.append(" ").append(pendingConnector).append(" ");
             }
             sb.append(fragment);
-            first = false;
+            pendingConnector = row.connector.getText();
         }
         return sb.toString();
     }
@@ -369,8 +399,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
             value = new Text(parent, SWT.BORDER);
             value.setMessage("<?>");
-            GridData valueGd = new GridData(GridData.FILL_HORIZONTAL);
-            valueGd.minimumWidth = 120;
+            // Fixed-width value field so condition rows stay compact (Navicat-like) instead of
+            // stretching across the entire panel width. Users can still type long values; the
+            // widget scrolls horizontally.
+            GridData valueGd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
+            valueGd.widthHint = 180;
             value.setLayoutData(valueGd);
 
             connector = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
@@ -394,10 +427,23 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         private void updateValueEnablement() {
             String op = operator.getText();
-            boolean needsValue = !"is null".equals(op) && !"is not null".equals(op);
+            boolean needsValue = !op.equals("is null")
+                && !op.equals("is not null")
+                && !op.equals("is empty")
+                && !op.equals("is not empty");
             value.setEnabled(needsValue);
             if (!needsValue) {
                 value.setText("");
+            }
+            // Provide a hint about expected input format for the multi-value operators.
+            if (op.equals("is between") || op.equals("is not between")) {
+                value.setMessage("low,high");
+            } else if (op.equals("is in list") || op.equals("is not in list")) {
+                value.setMessage("v1,v2,v3");
+            } else if (op.equals("[Custom]")) {
+                value.setMessage("raw SQL after column name, e.g. >= NOW()");
+            } else {
+                value.setMessage("<?>");
             }
         }
 
@@ -432,38 +478,102 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 : DBUtils.getQuotedIdentifier(dataSource, attr.getName());
             String op = operator.getText();
             String rawValue = value.getText();
-            if (op.equals("is null")) {
-                return columnName + " IS NULL";
-            }
-            if (op.equals("is not null")) {
-                return columnName + " IS NOT NULL";
+            // Zero-arg operators
+            switch (op) {
+                case "is null":
+                    return columnName + " IS NULL";
+                case "is not null":
+                    return columnName + " IS NOT NULL";
+                case "is empty":
+                    return "(" + columnName + " = '' OR " + columnName + " IS NULL)";
+                case "is not empty":
+                    return "(" + columnName + " <> '' AND " + columnName + " IS NOT NULL)";
             }
             if (CommonUtils.isEmpty(rawValue)) {
                 return "";
             }
-            String quoted = quoteValue(rawValue, attr, dataSource);
             switch (op) {
                 case "=":
-                    return columnName + " = " + quoted;
+                    return columnName + " = " + quoteValue(rawValue, attr, dataSource);
                 case "!=":
-                    return columnName + " <> " + quoted;
+                    return columnName + " <> " + quoteValue(rawValue, attr, dataSource);
+                case ">":
+                    return columnName + " > " + quoteValue(rawValue, attr, dataSource);
+                case ">=":
+                    return columnName + " >= " + quoteValue(rawValue, attr, dataSource);
+                case "<":
+                    return columnName + " < " + quoteValue(rawValue, attr, dataSource);
+                case "<=":
+                    return columnName + " <= " + quoteValue(rawValue, attr, dataSource);
                 case "contains":
                     return columnName + " LIKE " + quoteLiteral(dataSource, "%" + rawValue + "%");
-                case "starts with":
+                case "contains (case insensitive)":
+                    return "LOWER(" + columnName + ") LIKE LOWER(" + quoteLiteral(dataSource, "%" + rawValue + "%") + ")";
+                case "does not contain":
+                    return columnName + " NOT LIKE " + quoteLiteral(dataSource, "%" + rawValue + "%");
+                case "does not contain (case insensitive)":
+                    return "LOWER(" + columnName + ") NOT LIKE LOWER(" + quoteLiteral(dataSource, "%" + rawValue + "%") + ")";
+                case "begin with":
                     return columnName + " LIKE " + quoteLiteral(dataSource, rawValue + "%");
-                case "ends with":
+                case "does not begin with":
+                    return columnName + " NOT LIKE " + quoteLiteral(dataSource, rawValue + "%");
+                case "end with":
                     return columnName + " LIKE " + quoteLiteral(dataSource, "%" + rawValue);
-                case ">":
-                    return columnName + " > " + quoted;
-                case ">=":
-                    return columnName + " >= " + quoted;
-                case "<":
-                    return columnName + " < " + quoted;
-                case "<=":
-                    return columnName + " <= " + quoted;
+                case "does not end with":
+                    return columnName + " NOT LIKE " + quoteLiteral(dataSource, "%" + rawValue);
+                case "is between":
+                    return betweenClause(columnName, attr, dataSource, rawValue, false);
+                case "is not between":
+                    return betweenClause(columnName, attr, dataSource, rawValue, true);
+                case "is in list":
+                    return inListClause(columnName, attr, dataSource, rawValue, false);
+                case "is not in list":
+                    return inListClause(columnName, attr, dataSource, rawValue, true);
+                case "[Custom]":
+                    // Raw fragment appended after the column name, e.g. ">= NOW()" → "col >= NOW()".
+                    return columnName + " " + rawValue;
                 default:
                     return "";
             }
+        }
+
+        @NotNull
+        private String betweenClause(
+            @NotNull String columnName,
+            @NotNull DBDAttributeBinding attr,
+            @Nullable DBPDataSource dataSource,
+            @NotNull String rawValue,
+            boolean negate
+        ) {
+            String[] parts = rawValue.split(",", 2);
+            if (parts.length != 2) {
+                return "";
+            }
+            String low = quoteValue(parts[0].trim(), attr, dataSource);
+            String high = quoteValue(parts[1].trim(), attr, dataSource);
+            return columnName + (negate ? " NOT BETWEEN " : " BETWEEN ") + low + " AND " + high;
+        }
+
+        @NotNull
+        private String inListClause(
+            @NotNull String columnName,
+            @NotNull DBDAttributeBinding attr,
+            @Nullable DBPDataSource dataSource,
+            @NotNull String rawValue,
+            boolean negate
+        ) {
+            String[] parts = rawValue.split(",");
+            StringBuilder list = new StringBuilder();
+            for (String p : parts) {
+                String trimmed = p.trim();
+                if (trimmed.isEmpty()) continue;
+                if (list.length() > 0) list.append(", ");
+                list.append(quoteValue(trimmed, attr, dataSource));
+            }
+            if (list.length() == 0) {
+                return "";
+            }
+            return columnName + (negate ? " NOT IN (" : " IN (") + list + ")";
         }
 
         @NotNull

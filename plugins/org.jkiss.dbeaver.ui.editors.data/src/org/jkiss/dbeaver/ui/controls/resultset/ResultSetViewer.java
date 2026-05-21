@@ -2130,6 +2130,18 @@ public class ResultSetViewer extends Viewer
             }
         }
 
+        // Round 3 audit: DDL toggle pinned to the far right of the status bar via a dedicated
+        // toolbar after all other status widgets so it sits at the right edge instead of being
+        // mixed in with the navigator/edit/export buttons in the middle.
+        {
+            ToolBarManager ddlToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
+            menuService.populateContributionManager(ddlToolBarManager, "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl");
+            ddlToolBarManager.update(true);
+            ToolBar ddlBar = ddlToolBarManager.createControl(statusBar);
+            CSSUtils.markConnectionTypeColor(ddlBar);
+            toolbarList.add(ddlToolBarManager);
+        }
+
         statusBarLayoutJob.schedule(10);
     }
 

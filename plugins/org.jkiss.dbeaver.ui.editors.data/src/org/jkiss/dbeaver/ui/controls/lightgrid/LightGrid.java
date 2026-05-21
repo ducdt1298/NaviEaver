@@ -3630,29 +3630,11 @@ public abstract class LightGrid extends Canvas {
             return;
         }
 
-        // Whole-column-header click sorts (Navicat-style).
-        // Plain left-click anywhere on a header cell outside the small sort/filter/icon/resizer hot spots
-        // cycles the column's sort order. Modifier keys (Ctrl/Shift/Alt) preserve the existing
-        // column multi-selection behavior, and Ctrl-as-force-ASC keeps working via the small sort arrow.
-        if (e.button == 1
-            && hoveringOnHeader
-            && hoveringColumn != null
-            && !hoveringOnColumnSorter
-            && !hoveringOnColumnFilter
-            && !hoveringOnColumnResizer
-            && !hoveringOnColumnIcon
-            && !headerColumnDragStarted
-            && !cellColumnDragSelectionOccurring
-            && (e.stateMask & (SWT.SHIFT | SWT.CTRL | SWT.MOD1 | SWT.MOD2 | SWT.ALT)) == 0)
-        {
-            Event sortEvent = new Event();
-            sortEvent.x = e.x;
-            sortEvent.y = e.y;
-            sortEvent.data = hoveringColumn.getElement();
-            sortEvent.stateMask = e.stateMask;
-            notifyListeners(Event_ChangeSort, sortEvent);
-            return;
-        }
+        // Note: header click no longer cycles sort (reverted from Round 1 Phase 2). Clicking a
+        // header now selects the entire column (DBeaver's original behavior), so users can press
+        // Delete to NULL out the column or paste to fill it. Sort is still reachable via the
+        // small sort arrow icon, the right-click "Sort ascending/descending" menu items, or the
+        // top-level entries added to the cell context menu in Phase 1.
 
         if (cellDragSelectionOccurring || cellRowDragSelectionOccurring || cellColumnDragSelectionOccurring) {
             cellDragSelectionOccurring = false;

@@ -21,7 +21,7 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.jface.action.IContributionManager;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.jkiss.code.NotNull;
@@ -32,27 +32,36 @@ import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
 import org.jkiss.dbeaver.model.struct.DBSEntity;
 import org.jkiss.dbeaver.model.struct.DBStructUtils;
-import org.jkiss.dbeaver.ui.BaseThemeSettings;
+import org.jkiss.dbeaver.runtime.DBWorkbench;
+import org.jkiss.dbeaver.runtime.ui.UIServiceSQL;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.controls.resultset.IResultSetPresentation;
+import org.jkiss.dbeaver.ui.controls.resultset.ResultSetViewer;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.ResultSetPanelBase;
 
 import java.util.Collections;
 
 /**
  * Result-set panel that previews the CREATE TABLE / view DDL for the underlying entity.
- * Background-loaded the first time the panel becomes active and refreshed on demand
- * (the panel framework calls {@link #refresh(boolean)} when the user clicks the refresh
- * action or the data container changes).
+ * <p>
+ * Uses {@link UIServiceSQL#createSQLPanel} for syntax-highlighted rendering, falling back to a
+ * plain monospace {@link StyledText} if the SQL service is unavailable. Background-loaded the
+ * first time the panel becomes active and refreshed on demand.
+ * <p>
+ * When this panel activates, the default Value panel (id {@code value-view}) is closed so the
+ * user only sees the DDL — otherwise the DDL would share screen real-estate with the cell-value
+ * editor which is irrelevant when reading schema source.
  */
 public class DDLPreviewPanel extends ResultSetPanelBase {
 
     public static final String PANEL_ID = "results-ddl";
+    private static final String VALUE_PANEL_ID = "value-view";
 
     private static final Log log = Log.getLog(DDLPreviewPanel.class);
 
     private IResultSetPresentation presentation;
-    private StyledText textWidget;
+    private Object sqlPanel;        // TextViewer from UIServiceSQL or null on fallback
+    private StyledText fallbackText; // Used only when the SQL service is missing.
     private DBSDataContainer lastLoadedContainer;
     private volatile boolean loading;
 
@@ -62,11 +71,27 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
     @Override
     public Control createContents(IResultSetPresentation presentation, Composite parent) {
         this.presentation = presentation;
-        Composite root = UIUtils.createComposite(parent, 1);
-        textWidget = new StyledText(root, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
-        textWidget.setLayoutData(new GridData(GridData.FILL_BOTH));
-        textWidget.setFont(BaseThemeSettings.instance.monospaceFont);
-        textWidget.setText("");
+        Composite root = new Composite(parent, SWT.NONE);
+        root.setLayout(new FillLayout());
+        UIServiceSQL serviceSQL = DBWorkbench.getService(UIServiceSQL.class);
+        if (serviceSQL != null) {
+            try {
+                sqlPanel = serviceSQL.createSQLPanel(
+                    presentation.getController().getSite(),
+                    root,
+                    presentation.getController(),
+                    "DDL",
+                    true,
+                    ""
+                );
+            } catch (DBException e) {
+                log.debug("UIServiceSQL.createSQLPanel failed, falling back to plain StyledText", e);
+                sqlPanel = null;
+            }
+        }
+        if (sqlPanel == null) {
+            fallbackText = new StyledText(root, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        }
         return root;
     }
 
@@ -82,6 +107,14 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
 
     @Override
     public void activatePanel() {
+        // Hide the default Value panel so the user sees the DDL on its own (otherwise the panel
+        // folder shows a Value tab next to DDL which adds noise the user explicitly didn't want).
+        if (presentation != null
+            && presentation.getController() instanceof ResultSetViewer rsv
+            && rsv.isPanelVisible(VALUE_PANEL_ID)
+        ) {
+            rsv.closePanel(VALUE_PANEL_ID);
+        }
         refresh(false);
     }
 
@@ -91,14 +124,14 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
 
     @Override
     public void setFocus() {
-        if (textWidget != null && !textWidget.isDisposed()) {
-            textWidget.setFocus();
+        if (fallbackText != null && !fallbackText.isDisposed()) {
+            fallbackText.setFocus();
         }
     }
 
     @Override
     public void refresh(boolean force) {
-        if (textWidget == null || textWidget.isDisposed() || loading) {
+        if (loading) {
             return;
         }
         DBSDataContainer container = presentation.getController().getDataContainer();
@@ -106,12 +139,12 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
             return;
         }
         if (!(container instanceof DBSEntity entity)) {
-            textWidget.setText("-- DDL is only available when the result set is bound to a single table or view.\n");
+            setText("-- DDL is only available when the result set is bound to a single table or view.\n");
             lastLoadedContainer = container;
             return;
         }
         lastLoadedContainer = container;
-        textWidget.setText("-- Loading DDL ...\n");
+        setText("-- Loading DDL ...\n");
         loadDdlAsync(entity);
     }
 
@@ -130,9 +163,7 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
                 final String ddlText = ddl != null ? ddl : "";
                 UIUtils.asyncExec(() -> {
                     try {
-                        if (textWidget != null && !textWidget.isDisposed()) {
-                            textWidget.setText(ddlText);
-                        }
+                        setText(ddlText);
                     } finally {
                         loading = false;
                     }
@@ -142,5 +173,18 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
         };
         job.setUser(false);
         job.schedule();
+    }
+
+    private void setText(@NotNull String text) {
+        if (sqlPanel != null) {
+            UIServiceSQL serviceSQL = DBWorkbench.getService(UIServiceSQL.class);
+            if (serviceSQL != null) {
+                serviceSQL.setSQLPanelText(sqlPanel, text);
+                return;
+            }
+        }
+        if (fallbackText != null && !fallbackText.isDisposed()) {
+            fallbackText.setText(text);
+        }
     }
 }
