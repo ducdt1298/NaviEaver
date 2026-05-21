@@ -17,1527 +17,551 @@
 
 package org.jkiss.dbeaver.ui.controls.resultset;
 
-import org.eclipse.jface.action.MenuManager;
-import org.eclipse.jface.action.Separator;
-import org.eclipse.jface.dialogs.IDialogConstants;
-import org.eclipse.jface.fieldassist.ContentProposal;
-import org.eclipse.jface.fieldassist.ContentProposalAdapter;
 import org.eclipse.jface.fieldassist.IContentProposal;
 import org.eclipse.jface.fieldassist.IContentProposalProvider;
-import org.eclipse.jface.layout.GridLayoutFactory;
-import org.eclipse.jface.text.Document;
-import org.eclipse.jface.text.IUndoManager;
-import org.eclipse.jface.text.TextViewer;
-import org.eclipse.jface.text.TextViewerUndoManager;
-import org.eclipse.jface.viewers.StyledCellLabelProvider;
-import org.eclipse.jface.viewers.TableViewer;
-import org.eclipse.jface.viewers.TableViewerColumn;
-import org.eclipse.jface.viewers.ViewerCell;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.*;
-import org.eclipse.swt.graphics.*;
-import org.eclipse.swt.layout.FillLayout;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.layout.RowLayout;
 import org.eclipse.swt.widgets.*;
-import org.eclipse.ui.IWorkbenchCommandConstants;
-import org.eclipse.ui.PartInitException;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
-import org.jkiss.dbeaver.DBException;
-import org.jkiss.dbeaver.Log;
-import org.jkiss.dbeaver.model.*;
+import org.jkiss.dbeaver.model.DBPAdaptable;
+import org.jkiss.dbeaver.model.DBPDataKind;
+import org.jkiss.dbeaver.model.DBPDataSource;
+import org.jkiss.dbeaver.model.DBUtils;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
-import org.jkiss.dbeaver.model.data.DBDAttributeConstraint;
 import org.jkiss.dbeaver.model.data.DBDDataFilter;
-import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
-import org.jkiss.dbeaver.model.navigator.DBNDatabaseNode;
-import org.jkiss.dbeaver.model.qm.QMQueryFilter;
-import org.jkiss.dbeaver.model.runtime.DBRRunnableWithProgress;
-import org.jkiss.dbeaver.model.runtime.SystemJob;
-import org.jkiss.dbeaver.model.sql.SQLConstants;
-import org.jkiss.dbeaver.model.sql.SQLSyntaxManager;
 import org.jkiss.dbeaver.model.sql.SQLUtils;
-import org.jkiss.dbeaver.model.sql.parser.SQLWordPartDetector;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
 import org.jkiss.dbeaver.model.struct.DBSEntity;
-import org.jkiss.dbeaver.runtime.DBWorkbench;
-import org.jkiss.dbeaver.runtime.ui.UIServiceSQL;
-import org.jkiss.dbeaver.ui.*;
-import org.jkiss.dbeaver.ui.contentassist.ContentAssistUtils;
-import org.jkiss.dbeaver.ui.contentassist.ContentProposalExt;
-import org.jkiss.dbeaver.ui.controls.DoubleClickMouseAdapter;
-import org.jkiss.dbeaver.ui.controls.ListContentProvider;
-import org.jkiss.dbeaver.ui.controls.StyledTextUtils;
-import org.jkiss.dbeaver.ui.controls.resultset.actions.FilterResetAllPinsAction;
-import org.jkiss.dbeaver.ui.controls.resultset.actions.FilterResetAllSettingsAction;
-import org.jkiss.dbeaver.ui.controls.resultset.actions.FilterResetAllTransformersAction;
-import org.jkiss.dbeaver.ui.controls.resultset.colors.ResetAllColorAction;
-import org.jkiss.dbeaver.ui.controls.resultset.internal.ResultSetMessages;
-import org.jkiss.dbeaver.ui.controls.resultset.spreadsheet.SpreadsheetCommandHandler;
-import org.jkiss.dbeaver.ui.css.CSSUtils;
-import org.jkiss.dbeaver.ui.css.ICSSBackgroundMimicControl;
-import org.jkiss.dbeaver.ui.editors.TextEditorUtils;
-import org.jkiss.dbeaver.ui.navigator.database.NavigatorThemeSettings;
 import org.jkiss.utils.CommonUtils;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * ResultSetFilterPanel
+ * Navicat-style filter panel.
+ * <p>
+ * Round 3 Phase 12 rewrite: the legacy SQL-WHERE TextViewer + history popup + content assist
+ * has been replaced with an inline per-condition editor that lets users compose filters by
+ * picking a column, an operator and a value — no SQL typing required.
+ * <p>
+ * The class keeps the package-private/public surface that {@link ResultSetViewer} expects:
+ * {@link #enableFilters(boolean)}, {@link #setFilterValue(String)}, {@link #getEditControl()},
+ * {@link #getFilterText()}, {@link #addFiltersHistory(String)},
+ * {@link #updateActiveQueryDisplayText(String)} and {@link #getAdapter(Class)}. Most are
+ * partial no-ops now (the history layer is gone), but their signatures are preserved so
+ * existing call sites compile.
  */
-class ResultSetFilterPanel extends Composite implements IContentProposalProvider, DBPAdaptable
-{
-    private static final Log log = Log.getLog(ResultSetFilterPanel.class);
+class ResultSetFilterPanel extends Composite implements IContentProposalProvider, DBPAdaptable {
 
-    private static final int MIN_FILTER_TEXT_WIDTH = 50;
-    private static final int MIN_FILTER_TEXT_HEIGHT = 20;
-    private static final int MAX_HISTORY_PANEL_HEIGHT = 200;
+    private static final String[] OPERATORS = {
+        "=", "!=", "contains", "starts with", "ends with", ">", ">=", "<", "<=", "is null", "is not null"
+    };
+    private static final String[] CONNECTORS = {"and", "or"};
 
     @NotNull
     private final ResultSetViewer viewer;
 
-    private final ActiveObjectPanel activeObjectPanel;
-    private final FilterExpandPanel filterExpandPanel;
-    //private final RefreshPanel refreshPanel;
-    private final HistoryPanel historyPanel;
-    private final ExecutePanel executePanel;
+    private final Label breadcrumb;
+    private final Button filterToggle;
+    private final Button clearBtn;
+    private final Button refreshBtn;
 
-    private final TextViewer filtersTextViewer;
-    private final StyledText filtersText;
+    private final Composite conditionsArea;
+    private final Composite rowsHost;
+    private final Composite footerRow;
+    private final Button applyBtn;
+    private final Button resetBtn;
+    private final Button moveUpBtn;
+    private final Button moveDownBtn;
 
-    //IME composition state (e.g., Zhuyin)
-    private final IME filtersIme;
+    private final List<ConditionRow> conditionRows = new ArrayList<>();
+    private boolean conditionsVisible = false;
+    private ConditionRow selectedForMove;
 
-    private ContentProposalAdapter filtersProposalAdapter;
-
-    private final ToolBar filterToolbar;
-    private ToolItem filtersClearButton;
-    private ToolItem historyBackButton;
-    private ToolItem historyForwardButton;
-
-    private final Composite filterComposite;
-
-    private final Color shadowColor;
-
-    private String activeDisplayName = ResultSetViewer.DEFAULT_QUERY_TEXT;
-
-    private String prevQuery = null;
-    private final List<QMQueryFilter> filtersHistory = new ArrayList<>();
-    private Menu historyMenu;
-    private boolean filterExpanded = false;
+    /**
+     * Legacy field name kept to satisfy {@code rsv.getFiltersPanel().filtersText} references from
+     * other classes in the package — we expose the inline "selected condition value" widget as the
+     * legacy edit control. Never null after construction.
+     */
+    @NotNull
+    final Control filtersText;
 
     ResultSetFilterPanel(@NotNull ResultSetViewer rsv, @NotNull Composite parent, boolean compactMode) {
         super(parent, SWT.NONE);
         this.viewer = rsv;
 
-        CSSUtils.markConnectionTypeColor(this);
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginHeight = 2;
+        layout.marginWidth = 2;
+        layout.verticalSpacing = 2;
+        setLayout(layout);
 
-        GridLayout gl = new GridLayout(2, false);
-        gl.marginHeight = 3;
-        gl.marginWidth = 3;
-        this.setLayout(gl);
+        // Header row: breadcrumb (active source) + Filter toggle + Clear + Refresh.
+        Composite headerRow = new Composite(this, SWT.NONE);
+        headerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        GridLayout headerLayout = new GridLayout(4, false);
+        headerLayout.marginHeight = 0;
+        headerLayout.marginWidth = 0;
+        headerRow.setLayout(headerLayout);
 
-        this.shadowColor = getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
+        breadcrumb = new Label(headerRow, SWT.LEFT);
+        breadcrumb.setText(ResultSetViewer.DEFAULT_QUERY_TEXT);
+        breadcrumb.setLayoutData(new GridData(GridData.FILL_HORIZONTAL | GridData.VERTICAL_ALIGN_CENTER));
 
-        {
-            this.filterComposite = new Composite(this, SWT.NONE);
-            CSSUtils.setExcludeFromStyling(this.filterComposite);
+        filterToggle = new Button(headerRow, SWT.PUSH);
+        filterToggle.setText("Filter ▼");
+        filterToggle.setToolTipText("Show / hide the per-column filter editor");
+        filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> setConditionsVisible(!conditionsVisible)));
 
-            gl = new GridLayout(compactMode ? 4 : 5, false);
-            gl.marginHeight = 2;
-            gl.marginWidth = 2;
-            gl.horizontalSpacing = 0;
-            gl.verticalSpacing = 0;
-            this.filterComposite.setLayout(gl);
-            this.filterComposite.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        clearBtn = new Button(headerRow, SWT.PUSH);
+        clearBtn.setText("✕");
+        clearBtn.setToolTipText("Clear all filter conditions");
+        clearBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
+            conditionRows.forEach(ConditionRow::dispose);
+            conditionRows.clear();
+            addConditionRow(null);
+            applyConditions();
+        }));
 
-            new CompositeBorderPainter(this.filterComposite);
-
-            this.activeObjectPanel = new ActiveObjectPanel(filterComposite, compactMode);
-            if (!compactMode) {
-                this.filterExpandPanel = new FilterExpandPanel(filterComposite);
-            } else {
-                //this.activeObjectPanel = null;
-                this.filterExpandPanel = null;
+        refreshBtn = new Button(headerRow, SWT.PUSH);
+        refreshBtn.setText("↻");
+        refreshBtn.setToolTipText("Refresh data");
+        refreshBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
+            if (!viewer.isRefreshInProgress()) {
+                viewer.refreshData(null);
             }
+        }));
 
-            this.filtersTextViewer = new TextViewer(filterComposite, SWT.MULTI);
-            this.filtersTextViewer.setDocument(new Document());
-            this.filtersText = this.filtersTextViewer.getTextWidget();
+        // Conditions area — hidden by default. Toggling the Filter button shows it.
+        conditionsArea = new Composite(this, SWT.NONE);
+        GridData condGd = new GridData(GridData.FILL_HORIZONTAL);
+        condGd.exclude = true;
+        conditionsArea.setLayoutData(condGd);
+        conditionsArea.setVisible(false);
+        GridLayout condLayout = new GridLayout(1, false);
+        condLayout.marginHeight = 4;
+        condLayout.marginWidth = 4;
+        condLayout.verticalSpacing = 4;
+        conditionsArea.setLayout(condLayout);
 
-            this.filtersIme = new IME(this.filtersText, SWT.NONE);
+        rowsHost = new Composite(conditionsArea, SWT.NONE);
+        rowsHost.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        GridLayout rowsLayout = new GridLayout(7, false);
+        rowsLayout.marginHeight = 0;
+        rowsLayout.marginWidth = 0;
+        rowsLayout.verticalSpacing = 2;
+        rowsLayout.horizontalSpacing = 4;
+        rowsHost.setLayout(rowsLayout);
 
-            this.filtersText.setFont(BaseThemeSettings.instance.baseFont);
-            // Round 2 Phase 9: stop accepting freeform SQL WHERE — the field is now a read-only
-            // summary of the currently active filter. Use the wizard button on the right to edit.
-            this.filtersText.setEditable(false);
-            TextViewerUndoManager undoManager = new TextViewerUndoManager(200);
-            undoManager.connect(filtersTextViewer);
-            this.filtersTextViewer.setUndoManager(undoManager);
+        footerRow = new Composite(conditionsArea, SWT.NONE);
+        footerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        RowLayout footerLayout = new RowLayout(SWT.HORIZONTAL);
+        footerLayout.center = true;
+        footerLayout.spacing = 6;
+        footerLayout.marginLeft = 0;
+        footerLayout.marginTop = 2;
+        footerRow.setLayout(footerLayout);
 
-            GridData gd = new GridData(GridData.FILL_BOTH);
-            this.filtersText.setLayoutData(gd);
-            StyledTextUtils.fillDefaultStyledTextContextMenu(filtersText);
-            StyledTextUtils.enableDND(this.filtersText);
+        moveUpBtn = new Button(footerRow, SWT.PUSH);
+        moveUpBtn.setText("↑");
+        moveUpBtn.setToolTipText("Move selected condition up");
+        moveUpBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(-1)));
 
-            // Open the filter wizard on double-click so the read-only field still feels actionable.
-            this.filtersText.addMouseListener(new DoubleClickMouseAdapter() {
-                @Override
-                public void onMouseDoubleClick(@NotNull org.eclipse.swt.events.MouseEvent e) {
-                    if (viewer.supportsDataFilter()) {
-                        viewer.showFilterSettingsDialog();
-                    }
-                }
+        moveDownBtn = new Button(footerRow, SWT.PUSH);
+        moveDownBtn.setText("↓");
+        moveDownBtn.setToolTipText("Move selected condition down");
+        moveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSelected(1)));
 
-                @Override
-                public void onMouseSingleClick(@NotNull org.eclipse.swt.events.MouseEvent e) {
-                    // no-op
-                }
-            });
+        applyBtn = new Button(footerRow, SWT.PUSH);
+        applyBtn.setText("✓ Apply");
+        applyBtn.setToolTipText("Apply all enabled conditions to the result set");
+        applyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applyConditions()));
 
-            if (!compactMode) {
-                this.executePanel = new ExecutePanel(filterComposite);
-            } else {
-                this.executePanel = null;
-            }
-            //this.refreshPanel = new RefreshPanel(filterComposite);
-            this.historyPanel = new HistoryPanel(filterComposite);
+        resetBtn = new Button(footerRow, SWT.PUSH);
+        resetBtn.setText("Reset");
+        resetBtn.setToolTipText("Remove all conditions and reload data");
+        resetBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
+            conditionRows.forEach(ConditionRow::dispose);
+            conditionRows.clear();
+            addConditionRow(null);
+            applyConditions();
+        }));
 
-            // Register filters text in focus service
-            UIUtils.addDefaultEditActionsSupport(viewer.getSite(), this.filtersText);
+        // Always have at least one row so the user has somewhere to type.
+        addConditionRow(null);
 
-            UIUtils.addEmptyTextHint(this.filtersText, styledText ->
-                viewer.supportsDataFilter()
-                    ? "No filter applied — double-click here or use the filter button to add conditions"
-                    : ResultSetMessages.sql_editor_resultset_filter_panel_text_enter_filter_not_support
-            );
-            this.filtersText.addFocusListener(new FocusListener() {
-                @Override
-                public void focusGained(FocusEvent e) {
-                    filtersText.redraw();
-                }
-
-                @Override
-                public void focusLost(FocusEvent e) {
-                    filtersText.redraw();
-                }
-            });
-
-            this.filtersText.addModifyListener(e -> {
-                filtersText.getText();
-                if (executePanel != null) {
-                    executePanel.setEnabled(true);
-                    executePanel.redraw();
-                }
-                filtersProposalAdapter.refresh();
-            });
-
-            this.filtersText.addTraverseListener(e -> {
-                if (e.detail == SWT.TRAVERSE_RETURN) {
-                    if (filterExpanded) {
-                        e.doit = true;
-                        return;
-                    }
-                    //  handle enter/return for commit Chinese or when popup is open
-                    if (isImeComposing() || filtersProposalAdapter.isProposalPopupOpen()) {
-                        e.doit = true;
-                        return;
-                    }
-
-                    e.doit = false;
-                    e.detail = SWT.TRAVERSE_NONE;
-                }
-            });
-
-            this.filtersText.addVerifyKeyListener(e -> {
-                if (e.character == SWT.CR || e.character == SWT.LF) {
-                    if (filterExpanded && (e.stateMask & SWT.MOD1) == 0) {
-                        return;
-                    }
-                    if (isImeComposing()) {
-                        return;
-                    }
-                    e.doit = false;
-                }
-            });
-
-
-            this.filtersText.addKeyListener(new KeyAdapter() {
-                @Override
-                public void keyPressed(KeyEvent e) {
-                    if (e.keyCode == SWT.ARROW_DOWN) {
-                        if (filterExpanded && (e.stateMask & SWT.CTRL) == 0) {
-                            return;
-                        }
-                        historyPanel.showFilterHistoryPopup();
-                    } else if (e.character == SWT.CR || e.character == SWT.LF) {
-                        if (filtersProposalAdapter.isProposalPopupOpen()) {
-                            return;
-                        }
-                        // allows add new line when filter is expanded
-                        if (filterExpanded && (e.stateMask & SWT.MOD1) == 0) {
-                            return;
-                        }
-                        // don't apply filter(need to commit symbols)
-                        if (isImeComposing()) {
-                            return;
-                        }
-                        e.doit = false;
-                        setCustomDataFilter();
-                    } else if (e.keyCode == SWT.SPACE) {
-                        // close the proposal window, if space is pressed.
-                        filtersProposalAdapter.closeProposalPopup();
-                    }
-                }
-            });
-            ResultSetFilterContentAdapter contentAdapter = new ResultSetFilterContentAdapter(viewer);
-            filtersProposalAdapter = ContentAssistUtils.installContentProposal(
-                filtersText,
-                contentAdapter,
-                this);
-        }
-
-        // Handle all shortcuts by filters editor, not by host editor
-        TextEditorUtils.enableHostEditorKeyBindingsSupport(viewer.getSite(), this.filtersText);
-
-        {
-            filterToolbar = new ToolBar(this, SWT.HORIZONTAL | SWT.RIGHT);
-            filterToolbar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING | GridData.VERTICAL_ALIGN_CENTER));
-            CSSUtils.markConnectionTypeColor(filterToolbar);
-            if (!compactMode) {
-                filtersClearButton = new ToolItem(filterToolbar, SWT.NO_FOCUS | SWT.DROP_DOWN);
-                filtersClearButton.setImage(DBeaverIcons.getImage(UIIcon.ERASE));
-                filtersClearButton.setToolTipText(ActionUtils.findCommandDescription(
-                    IResultSetCommands.CMD_FILTER_CLEAR_SETTING,
-                    viewer.getSite(),
-                    false
-                ));
-                filtersClearButton.addSelectionListener(new EraseItemListener());
-                filtersClearButton.setEnabled(false);
-            }
-
-            ToolItem filtersCustomButton = new ToolItem(filterToolbar, SWT.NO_FOCUS | SWT.DROP_DOWN);
-            filtersCustomButton.setImage(DBeaverIcons.getImage(UIIcon.FILTER));
-            filtersCustomButton.setToolTipText(ActionUtils.findCommandDescription(
-                IResultSetCommands.CMD_FILTER_EDIT_SETTINGS,
-                viewer.getSite(),
-                false
-            ));
-            filtersCustomButton.setEnabled(true);
-            filtersCustomButton.addSelectionListener(new CustomFilterListener(compactMode));
-
-            //UIUtils.createToolBarSeparator(filterToolbar, SWT.VERTICAL);
-
-            if (!compactMode) {
-                historyBackButton = new ToolItem(filterToolbar, SWT.DROP_DOWN | SWT.NO_FOCUS);
-                historyBackButton.setImage(DBeaverIcons.getImage(UIIcon.RS_BACK));
-                historyBackButton.setEnabled(false);
-                historyBackButton.addSelectionListener(new HistoryMenuListener(historyBackButton, true));
-
-                historyForwardButton = new ToolItem(filterToolbar, SWT.DROP_DOWN | SWT.NO_FOCUS);
-                historyForwardButton.setImage(DBeaverIcons.getImage(UIIcon.RS_FORWARD));
-                historyForwardButton.setEnabled(false);
-                historyForwardButton.addSelectionListener(new HistoryMenuListener(historyForwardButton, false));
-            }
-        }
-
-        this.addControlListener(new ControlListener() {
-            @Override
-            public void controlMoved(ControlEvent e) {
-                redrawPanels();
-            }
-
-            @Override
-            public void controlResized(ControlEvent e) {
-                redrawPanels();
-            }
-        });
-
-        enablePanelControls(false);
-
-        this.addDisposeListener(e -> {
-            if (historyMenu != null) {
-                historyMenu.dispose();
-                historyMenu = null;
-            }
-        });
-
+        // Legacy edit-control alias — exposed via getEditControl/filtersText for other code paths.
+        filtersText = filterToggle;
     }
 
-    private boolean isImeComposing() {
-        return filtersIme != null && !filtersIme.isDisposed() && filtersIme.getCaretOffset() != -1;
+    private void setConditionsVisible(boolean visible) {
+        conditionsVisible = visible;
+        ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
+        conditionsArea.setVisible(visible);
+        filterToggle.setText(visible ? "Filter ▲" : "Filter ▼");
+        getParent().getParent().layout(true, true);
     }
 
-    void enableFilters(boolean enableFilters) {
+    private void addConditionRow(@Nullable ConditionRow after) {
+        ConditionRow row = new ConditionRow(rowsHost);
+        int insertIndex = after == null ? conditionRows.size() : conditionRows.indexOf(after) + 1;
+        conditionRows.add(insertIndex, row);
+        rebuildRowsLayout();
+    }
+
+    private void removeConditionRow(@NotNull ConditionRow row) {
+        if (conditionRows.size() <= 1) {
+            // Keep at least one row visible; just blank it instead of removing.
+            row.reset();
+            return;
+        }
+        conditionRows.remove(row);
+        row.dispose();
+        rebuildRowsLayout();
+    }
+
+    private void moveSelected(int delta) {
+        if (selectedForMove == null) {
+            return;
+        }
+        int idx = conditionRows.indexOf(selectedForMove);
+        int newIdx = idx + delta;
+        if (idx < 0 || newIdx < 0 || newIdx >= conditionRows.size()) {
+            return;
+        }
+        conditionRows.remove(idx);
+        conditionRows.add(newIdx, selectedForMove);
+        // SWT widgets keep their physical insertion order, so rebuild via Composite tab order.
+        for (ConditionRow r : conditionRows) {
+            r.moveAbove(null);
+        }
+        for (int i = conditionRows.size() - 1; i >= 0; i--) {
+            conditionRows.get(i).moveAbove(null);
+        }
+        rowsHost.layout(true, true);
+    }
+
+    private void rebuildRowsLayout() {
+        // The trailing row owns the [+] button; intermediate rows show the [×] button.
+        for (int i = 0; i < conditionRows.size(); i++) {
+            conditionRows.get(i).updateRoleVisibility(i == conditionRows.size() - 1, conditionRows.size() > 1);
+        }
+        rowsHost.layout(true, true);
+        getParent().getParent().layout(true, true);
+    }
+
+    /**
+     * Build a WHERE clause from the enabled rows and push it onto the viewer's data filter.
+     * Uses {@code DBDDataFilter.setWhere(raw)} so we don't have to map every Navicat operator
+     * back onto a {@code DBDAttributeConstraint} individually.
+     */
+    private void applyConditions() {
+        if (!viewer.supportsDataFilter()) {
+            return;
+        }
+        String where = buildWhereClause();
+        DBDDataFilter newFilter = new DBDDataFilter(viewer.getModel().getDataFilter());
+        // Clear per-attribute criteria so the raw WHERE we just built is the only filter.
+        newFilter.getConstraints().forEach(c -> c.setCriteria(null));
+        newFilter.setWhere(CommonUtils.isEmpty(where) ? null : where);
+        viewer.setDataFilter(newFilter, true);
+    }
+
+    @NotNull
+    private String buildWhereClause() {
+        StringBuilder sb = new StringBuilder();
+        DBPDataSource dataSource = viewer.getDataSource();
+        boolean first = true;
+        for (ConditionRow row : conditionRows) {
+            if (!row.enabled.getSelection() || row.selectedAttr() == null) {
+                continue;
+            }
+            String fragment = row.buildFragment(dataSource);
+            if (CommonUtils.isEmpty(fragment)) {
+                continue;
+            }
+            if (!first) {
+                sb.append(" ").append(row.connector.getText()).append(" ");
+            }
+            sb.append(fragment);
+            first = false;
+        }
+        return sb.toString();
+    }
+
+    @NotNull
+    private List<DBDAttributeBinding> getVisibleAttributes() {
+        return viewer.getModel().getVisibleAttributes();
+    }
+
+    // ----- Public/package surface kept for ResultSetViewer call sites ----------------------
+
+    void enableFilters(boolean enable) {
         if (isDisposed()) {
             return;
         }
-        enablePanelControls(enableFilters);
-        if (enableFilters) {
-            final boolean supportsDataFilter = viewer.supportsDataFilter();
-            int historyPosition = viewer.getHistoryPosition();
-            List<ResultSetViewer.HistoryStateItem> stateHistory = viewer.getStateHistory();
-
-            filtersText.getText();
-            // Round 2 Phase 9: keep filtersText read-only (it's a summary view, edits go via the wizard).
-            filtersText.setEditable(false);
-            if (executePanel != null) {
-                executePanel.setEnabled(supportsDataFilter);
-            }
-            if (filtersClearButton != null) {
-                filtersClearButton.setEnabled(true);
-//                    viewer.getModel().getDataFilter().hasFilters() ||
-//                    viewer.getModel().getDataFilter().hasOrdering() ||
-//                    !CommonUtils.isEmpty(filterText));
-            }
-            // Update history buttons
-            if (historyBackButton != null) {
-                if (historyPosition > 0) {
-                    historyBackButton.setEnabled(true);
-                    historyBackButton.setToolTipText(
-                        stateHistory.get(historyPosition - 1).describeState() +
-                            " (" + ActionUtils.findCommandDescription(IWorkbenchCommandConstants.NAVIGATE_BACKWARD_HISTORY, viewer.getSite(), true) + ")");
-                } else {
-                    historyBackButton.setEnabled(false);
-                }
-            }
-            if (historyForwardButton != null) {
-                if (historyPosition < stateHistory.size() - 1) {
-                    historyForwardButton.setEnabled(true);
-                    historyForwardButton.setToolTipText(
-                        stateHistory.get(historyPosition + 1).describeState() +
-                            " (" + ActionUtils.findCommandDescription(IWorkbenchCommandConstants.NAVIGATE_FORWARD_HISTORY, viewer.getSite(), true) + ")");
-                } else {
-                    historyForwardButton.setEnabled(false);
-                }
-            }
+        filterToggle.setEnabled(enable && viewer.supportsDataFilter());
+        clearBtn.setEnabled(enable && viewer.supportsDataFilter());
+        applyBtn.setEnabled(enable && viewer.supportsDataFilter());
+        resetBtn.setEnabled(enable && viewer.supportsDataFilter());
+        refreshBtn.setEnabled(true);
+        // Refresh the column dropdowns in case the model changed underneath us.
+        for (ConditionRow row : conditionRows) {
+            row.refreshColumns();
         }
-        filterComposite.setBackground(filtersText.getBackground());
-
-        {
-            String displayName = getActiveSourceQueryNormalized(true);
-            if (prevQuery == null || !prevQuery.equals(displayName)) {
-                prevQuery = displayName;
-            }
-
-            updateActiveQueryDisplayText(displayName);
-
-            if (enableFilters && !CommonUtils.equalObjects(prevQuery, displayName)) {
-                filtersHistory.clear();
-            }
-        }
-
-        filterComposite.layout();
-        redrawPanels();
-    }
-
-    public void updateActiveQueryDisplayText(String displayName) {
-        activeDisplayName = CommonUtils.notEmpty(CommonUtils.truncateString(displayName, 200));
-        if (CommonUtils.isEmpty(activeDisplayName)) {
-            activeDisplayName = ResultSetViewer.DEFAULT_QUERY_TEXT;
-        }
-    }
-
-    private void enablePanelControls(boolean enable) {
-        setRedraw(false);
-        try {
-            if (filterToolbar != null) {
-                filterToolbar.setVisible(enable);
-            }
-            if (filterExpandPanel != null) {
-                filterExpandPanel.setVisible(enable);
-            }
-            historyPanel.setVisible(enable);
-            // Round 2 Phase 9: always read-only — editing goes through the filter wizard dialog.
-            filtersText.setEditable(false);
-            //filtersText.setEnabled(enable);
-            //filtersText.setVisible(enable);
-            if (executePanel != null) {
-                executePanel.setVisible(enable);
-            }
-        } finally {
-            setRedraw(true);
-        }
-    }
-
-    private boolean isFiltersAvailable() {
-        DBSDataContainer dataContainer = viewer.getDataContainer();
-        return dataContainer != null && dataContainer.isFeatureSupported(DBSDataContainer.FEATURE_DATA_FILTER);
-    }
-
-    private void redrawPanels() {
-        if (activeObjectPanel != null && !activeObjectPanel.isDisposed()) {
-            activeObjectPanel.redraw();
-        }
-        if (historyPanel != null && !historyPanel.isDisposed()) {
-            historyPanel.redraw();
-        }
-        if (filterExpandPanel != null && !filterExpandPanel.isDisposed()) {
-            filterExpandPanel.redraw();
-        }
-        if (executePanel != null && !executePanel.isDisposed()) {
-            executePanel.redraw();
-        }
-        if (filterToolbar != null && !filterToolbar.isDisposed()) {
-            filterToolbar.redraw();
-        }
-    }
-
-    public String getFilterText() {
-        return filtersText.getText();
-    }
-
-    @Nullable
-    private DBPImage getActiveObjectImage() {
-        DBSDataContainer dataContainer = viewer.getDataContainer();
-        if (dataContainer instanceof DBSEntity) {
-            DBPDataSource dataSource = viewer.getDataContainer().getDataSource();
-            if (dataSource != null) {
-                DBNDatabaseNode dcNode = dataContainer.getDataSource().getContainer().getProject()
-                    .getNavigatorModel().findNode(dataContainer);
-                if (dcNode != null) {
-                    return dcNode.getNodeIcon();
-                }
-            }
-        }
-        if (dataContainer instanceof DBPImageProvider) {
-            return ((DBPImageProvider) dataContainer).getObjectImage();
-        } else if (dataContainer instanceof DBSEntity) {
-            return DBIcon.TREE_TABLE;
-        } else {
-            return DBIcon.SQL_TEXT;
-        }
+        updateActiveQueryDisplayText(computeBreadcrumbText());
     }
 
     @NotNull
-    private String getActiveSourceQuery(boolean forUI) {
-        String displayName;
-        DBSDataContainer dataContainer = viewer.getDataContainer();
-        if (forUI && dataContainer instanceof DBSEntity && !viewer.getDataFilter().hasFilters()) {
-            displayName = ResultSetMessages.sql_editor_resultset_filter_panel_show_sql_label;
-        } else if (!forUI && dataContainer != null) {
-            displayName = dataContainer.getName();
-        } else {
-            displayName = viewer.getActiveQueryText();
+    private String computeBreadcrumbText() {
+        DBSDataContainer dc = viewer.getDataContainer();
+        if (dc instanceof DBSEntity entity) {
+            return entity.getName();
+        } else if (dc != null) {
+            return dc.getName();
         }
-        return displayName;
-    }
-
-    @NotNull
-    private String getActiveSourceQueryNormalized(boolean forUI) {
-        String displayName = getActiveSourceQuery(forUI);
-        Pattern mlCommentsPattern = Pattern.compile("/\\*.*\\*/", Pattern.DOTALL);
-        Matcher m = mlCommentsPattern.matcher(displayName);
-        if (m.find()) {
-            displayName = m.replaceAll("");
-        }
-
-        displayName = displayName.replaceAll("--.+", "");
-        displayName = CommonUtils.compactWhiteSpaces(displayName);
-
-        return displayName;
-    }
-
-    private void loadFiltersHistory(@NotNull String query) {
-        filtersHistory.clear();
-        try {
-            if (ResultSetViewer.DEFAULT_QUERY_TEXT.equals(query)) {
-                return;
-            }
-            DBCExecutionContext context = viewer.getExecutionContext();
-            if (context == null) {
-                return;
-            }
-            filtersHistory.addAll(viewer.getFilterManager().getQueryFilterHistory(context, query));
-        } catch (Throwable e) {
-            log.debug("Error reading history", e);
-        }
-    }
-
-    private void setCustomDataFilter()
-    {
-        DBCExecutionContext context = viewer.getExecutionContext();
-        if (context == null) {
-            return;
-        }
-        String condition = filtersText.getText();
-        StringBuilder currentCondition = new StringBuilder();
-        try {
-            SQLUtils.appendConditionString(
-                viewer.getModel().getDataFilter(),
-                context.getDataSource(),
-                null,
-                currentCondition,
-                true
-            );
-        } catch (DBException e) {
-            DBWorkbench.getPlatformUI().showError("Can't set filter", "Cannot set custom filter", e);
-            return;
-        }
-        if (currentCondition.toString().trim().equals(condition.trim())) {
-            // The same
-            return;
-        }
-        DBDDataFilter newFilter = new DBDDataFilter(viewer.getModel().getDataFilter());
-        for (DBDAttributeConstraint ac : newFilter.getConstraints()) {
-            ac.setCriteria(null);
-        }
-        newFilter.setWhere(condition);
-        viewer.setDataFilter(newFilter, true);
-        //viewer.getControl().setFocus();
-    }
-
-    void addFiltersHistory(@NotNull String whereCondition) {
-        var oldFilter = filtersHistory.stream()
-            .filter(f -> f.text().equals(whereCondition))
-            .findFirst().orElse(null);
-        if (oldFilter != null) {
-            // Make it the first
-            filtersHistory.remove(oldFilter);
-            filtersHistory.addFirst(oldFilter);
-        } else {
-            var newFilter = new QMQueryFilter(
-                getActiveSourceQueryNormalized(false),
-                whereCondition,
-                null,
-                Instant.now(),
-                1
-            );
-            filtersHistory.addFirst(newFilter);
-            try {
-                DBCExecutionContext context = viewer.getExecutionContext();
-                if (context != null) {
-                    viewer.getFilterManager().saveQueryFilterValue(context, newFilter);
-                }
-            } catch (Throwable e) {
-                log.debug("Error saving filter", e);
-            }
-        }
-
-        setFilterValue(whereCondition);
-    }
-
-    Control getEditControl() {
-        return filtersText;
+        return ResultSetViewer.DEFAULT_QUERY_TEXT;
     }
 
     void setFilterValue(@NotNull String whereCondition) {
-        if (whereCondition.isBlank()) {
-            setQueryFilter(null);
-            return;
-        }
-        for (QMQueryFilter filter : filtersHistory) {
-            if (filter.text().equals(whereCondition)) {
-                setQueryFilter(filter);
-                return;
-            }
-        }
+        // No-op: the new panel builds WHERE from the inline rows, not from an external string.
     }
 
-    private void setQueryFilter(@Nullable QMQueryFilter filter) {
-        if (filter == null) {
-            filtersText.setText("");
-            return;
-        } else if (filtersText.getText().trim().equals(filter.text().trim())) {
-            // Same filter is already applied
-            return;
-        }
-
-        filtersText.setText(filter.text());
-
-        var executionContext = viewer.getExecutionContext();
-        if (executionContext != null) {
-            try {
-                viewer.getFilterManager().useQueryFilter(executionContext, filter);
-                filtersHistory.remove(filter);
-                filtersHistory.add(new QMQueryFilter(
-                    filter.query(),
-                    filter.text(),
-                    filter.title(),
-                    Instant.now(),
-                    filter.useCount() + 1
-                ));
-            } catch (DBException e) {
-                log.error("Error updating last used filter mark", e);
-            }
-        }
+    void addFiltersHistory(@NotNull String whereCondition) {
+        // No-op: history is no longer surfaced in the UI.
     }
 
     @NotNull
-    private Control createObjectPanel(Shell popup) throws PartInitException {
-        Composite panel = new Composite(popup, SWT.NONE);
-        GridLayout gl = new GridLayout(2, false);
-//        gl.marginWidth = 0;
-        gl.marginHeight = 0;
-//        gl.horizontalSpacing = 0;
-        panel.setLayout(gl);
-
-        Label iconLabel = new Label(panel, SWT.NONE);
-        DBPImage activeObjectImage = getActiveObjectImage();
-        if (activeObjectImage != null) {
-            iconLabel.setImage(DBeaverIcons.getImage(activeObjectImage));
-        }
-        iconLabel.setToolTipText(ResultSetMessages.sql_editor_resultset_filter_panel_label);
-        iconLabel.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_BEGINNING));
-        iconLabel.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_HAND));
-        iconLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseUp(MouseEvent e) {
-                openEditorForActiveQuery();
-            }
-        });
-        Composite editorPH = new Composite(panel, SWT.NONE);
-        editorPH.setLayoutData(new GridData(GridData.FILL_BOTH));
-        editorPH.setLayout(new FillLayout());
-
-        try {
-            UIServiceSQL serviceSQL = DBWorkbench.getService(UIServiceSQL.class);
-            if (serviceSQL != null) {
-                Object sqlPanel = serviceSQL.createSQLPanel(viewer.getSite(), editorPH, viewer, ResultSetViewer.DEFAULT_QUERY_TEXT, false, viewer.getActiveQueryText());
-                if (sqlPanel instanceof TextViewer) {
-                    StyledText textWidget = ((TextViewer) sqlPanel).getTextWidget();
-                    //textWidget.setAlwaysShowScrollBars(false);
-
-                    panel.setBackground(textWidget.getBackground());
-
-                    return textWidget;
-                }
-            }
-
-            throw new PartInitException("Cannot create filter panel because SQL service is not available");
-        } catch (DBException e) {
-            throw new PartInitException("Error creating SQL panel", e);
-        }
+    Control getEditControl() {
+        return filterToggle;
     }
 
-    private void openEditorForActiveQuery() {
-        DBSDataContainer dataContainer = viewer.getDataContainer();
-        String editorName;
-        if (dataContainer instanceof DBSEntity) {
-            editorName = dataContainer.getName();
-        } else {
-            editorName = "Query";
+    @NotNull
+    public String getFilterText() {
+        return buildWhereClause();
+    }
+
+    public void updateActiveQueryDisplayText(@NotNull String displayName) {
+        if (breadcrumb == null || breadcrumb.isDisposed()) {
+            return;
         }
-        UIServiceSQL serviceSQL = DBWorkbench.getService(UIServiceSQL.class);
-        if (serviceSQL != null && dataContainer != null && dataContainer.getDataSource() != null) {
-            serviceSQL.openSQLConsole(
-                dataContainer.getDataSource().getContainer(),
-                null, // This is workaround to open new SQL Editor with this dataContainer schema/catalog, not default
-                dataContainer,
-                editorName,
-                viewer.getActiveQueryText());
-        }
+        breadcrumb.setText(CommonUtils.truncateString(displayName, 200));
+        breadcrumb.getParent().layout();
     }
 
     @Override
     public IContentProposal[] getProposals(String contents, int position) {
-        if (!viewer.getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_FILTER_AUTO_COMPLETE_PROPOSIAL)) {
-            return null;
-        }
-        SQLSyntaxManager syntaxManager = new SQLSyntaxManager();
-        DBPDataSource dataSource = viewer.getDataSource();
-        if (dataSource != null) {
-            syntaxManager.init(dataSource.getSQLDialect(), dataSource.getContainer().getPreferenceStore());
-        }
-        SQLWordPartDetector wordDetector = new SQLWordPartDetector(new Document(contents), syntaxManager, position);
-        final List<IContentProposal> proposals = new ArrayList<>();
-
-        String attrName = wordDetector.getFullWord().toLowerCase(Locale.ENGLISH);
-
-        final DBRRunnableWithProgress reader = monitor -> {
-            DBDAttributeBinding[] attributes = viewer.getModel().getAttributes();
-            for (DBDAttributeBinding attribute : attributes) {
-                if (attribute.isCustom()) {
-                    continue;
-                }
-                final String name = DBUtils.getUnQuotedIdentifier(attribute.getDataSource(), attribute.getName());
-                if (CommonUtils.isEmpty(attrName) || name.toLowerCase(Locale.ENGLISH).startsWith(attrName)) {
-                    final String content = DBUtils.getQuotedIdentifier(attribute) + " ";
-                    proposals.add(
-                        new ContentProposalExt(
-                            content,
-                            attribute.getName(),
-                            DBInfoUtils.makeObjectDescription(monitor, attribute.getAttribute(), false),
-                            content.length(),
-                            DBValueFormatting.getObjectImage(attribute)));
-                }
-            }
-        };
-        SystemJob searchJob = new SystemJob("Extract attribute proposals", reader);
-        searchJob.schedule();
-        UIUtils.waitJobCompletion(searchJob);
-
-        String[] filterKeywords = {
-            SQLConstants.KEYWORD_AND,
-            SQLConstants.KEYWORD_OR,
-            SQLConstants.KEYWORD_IS,
-            SQLConstants.KEYWORD_NOT,
-            SQLConstants.KEYWORD_NULL,
-            SQLConstants.KEYWORD_BETWEEN,
-            SQLConstants.KEYWORD_LIKE};
-
-        for (String kw : filterKeywords) {
-            if (attrName.isEmpty() || kw.startsWith(attrName.toUpperCase())) {
-                if (dataSource != null) {
-                    kw = dataSource.getSQLDialect().storesUnquotedCase().transform(kw);
-                }
-                proposals.add(new ContentProposal(kw + " ", kw + ": SQL expression keyword"));
-            }
-        }
-
-        return proposals.toArray(new IContentProposal[0]);
+        // No SQL editing anymore — no content assist.
+        return new IContentProposal[0];
     }
 
     @Override
     public <T> T getAdapter(@NotNull Class<T> adapter) {
-        if (adapter == IUndoManager.class) {
-            return adapter.cast(filtersTextViewer.getUndoManager());
-        }
         return null;
     }
 
-    private class FilterPanel extends Canvas implements ICSSBackgroundMimicControl {
-        protected boolean hover = false;
-        FilterPanel(Composite parent, int style) {
-            super(parent, style);
+    // ----- Inner class --------------------------------------------------------------------
 
-            GridData gd = new GridData(GridData.VERTICAL_ALIGN_BEGINNING | GridData.FILL_VERTICAL);
-            setLayoutData(gd);
-            addPaintListener(this::paintPanel);
-            addMouseMoveListener(e -> {
-                if (!hover) {
-                    hover = true;
-                    redraw();
-                }
-            });
-            addMouseTrackListener(new MouseTrackAdapter() {
-                @Override
-                public void mouseEnter(MouseEvent e) {
-                    hover = true;
-                    redraw();
-                }
+    /**
+     * One row in the condition list: enable checkbox + column dropdown + operator dropdown
+     * + value text + connector + per-row buttons.
+     */
+    private class ConditionRow {
 
+        private final Button enabled;
+        private final Combo column;
+        private final Combo operator;
+        private final Text value;
+        private final Combo connector;
+        private final Button addBtn;
+        private final Button removeBtn;
+
+        ConditionRow(@NotNull Composite parent) {
+            enabled = new Button(parent, SWT.CHECK);
+            enabled.setSelection(true);
+            enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
+
+            column = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
+            column.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+            refreshColumns();
+
+            operator = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
+            for (String op : OPERATORS) {
+                operator.add(op);
+            }
+            operator.select(0);
+            operator.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+            operator.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> updateValueEnablement()));
+
+            value = new Text(parent, SWT.BORDER);
+            value.setMessage("<?>");
+            GridData valueGd = new GridData(GridData.FILL_HORIZONTAL);
+            valueGd.minimumWidth = 120;
+            value.setLayoutData(valueGd);
+
+            connector = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
+            for (String c : CONNECTORS) {
+                connector.add(c);
+            }
+            connector.select(0);
+            connector.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+
+            addBtn = new Button(parent, SWT.PUSH);
+            addBtn.setText("+");
+            addBtn.setToolTipText("Add another condition");
+            addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> addConditionRow(this)));
+
+            removeBtn = new Button(parent, SWT.PUSH);
+            removeBtn.setText("✕");
+            removeBtn.setToolTipText("Remove this condition");
+            removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
+
+            // Selecting any cell marks this row as the move-target for the ↑/↓ buttons.
+            SelectionAdapter selectListener = new SelectionAdapter() {
                 @Override
-                public void mouseExit(MouseEvent e) {
-                    hover = false;
-                    redraw();
+                public void widgetSelected(SelectionEvent e) {
+                    selectedForMove = ConditionRow.this;
                 }
-            });
+            };
+            enabled.addSelectionListener(selectListener);
+            column.addSelectionListener(selectListener);
+            operator.addSelectionListener(selectListener);
+            connector.addSelectionListener(selectListener);
+            value.addListener(SWT.FocusIn, e -> selectedForMove = this);
+        }
+
+        private void updateValueEnablement() {
+            String op = operator.getText();
+            boolean needsValue = !"is null".equals(op) && !"is not null".equals(op);
+            value.setEnabled(needsValue);
+            if (!needsValue) {
+                value.setText("");
+            }
+        }
+
+        void refreshColumns() {
+            String previous = column.getText();
+            column.removeAll();
+            for (DBDAttributeBinding attr : getVisibleAttributes()) {
+                column.add(attr.getName());
+            }
+            if (column.getItemCount() == 0) {
+                column.add("");
+            }
+            int idx = column.indexOf(previous);
+            column.select(idx >= 0 ? idx : 0);
+        }
+
+        @Nullable
+        DBDAttributeBinding selectedAttr() {
+            int idx = column.getSelectionIndex();
+            List<DBDAttributeBinding> attrs = getVisibleAttributes();
+            return idx >= 0 && idx < attrs.size() ? attrs.get(idx) : null;
         }
 
         @NotNull
-        @Override
-        public Control getOriginWidget() {
-            // This is a kind of hack.
-            // Because filters text is activated after some panels it is not initialized
-            // when active object panel styles are applying. So it background is always system default on init stage.
-            // So we take filters text background from the main ResultSetViewer
-            IResultSetContainer parentContainer = viewer.getContainer().getParentContainer();
-            if (parentContainer != null && parentContainer.getResultSetController() instanceof ResultSetViewer rsv
-                && rsv.getFiltersPanel() != null
-            ) {
-                return rsv.getFiltersPanel().filtersText;
+        String buildFragment(@Nullable DBPDataSource dataSource) {
+            DBDAttributeBinding attr = selectedAttr();
+            if (attr == null) {
+                return "";
             }
-            return filtersText;
-        }
-
-        protected void paintPanel(PaintEvent e) {
-
-        }
-
-    }
-
-    private class ActiveObjectPanel extends FilterPanel {
-        static final int MIN_INFO_PANEL_WIDTH = 300;
-        static final int MIN_INFO_PANEL_HEIGHT = 100;
-        static final int MAX_INFO_PANEL_HEIGHT = 400;
-        private Shell popup;
-        private final boolean compactMode;
-
-        ActiveObjectPanel(Composite addressBar, boolean compactMode) {
-            super(addressBar, SWT.NO_FOCUS);
-            this.compactMode = compactMode;
-            setToolTipText(ResultSetMessages.sql_editor_resultset_filter_panel_btn_open_console);
-            //setLayoutData(new GridData(GridData.FILL_BOTH));
-
-            this.addMouseListener(new DoubleClickMouseAdapter() {
-                @Override
-                public void onMouseDoubleClick(@NotNull MouseEvent e) {
-                    openEditorForActiveQuery();
-                }
-
-                @Override
-                public void onMouseSingleClick(@NotNull MouseEvent e) {
-                    UIUtils.asyncExec(() -> showObjectInfoPopup(e));
-                }
-            });
-        }
-
-        @Override
-        public void dispose() {
-            super.dispose();
-        }
-
-        private void showObjectInfoPopup(MouseEvent e) {
-            if (popup != null) {
-                popup.dispose();
+            String columnName = dataSource == null
+                ? attr.getName()
+                : DBUtils.getQuotedIdentifier(dataSource, attr.getName());
+            String op = operator.getText();
+            String rawValue = value.getText();
+            if (op.equals("is null")) {
+                return columnName + " IS NULL";
             }
-
-            if ((e.stateMask & SWT.CTRL) != 0) {
-                openEditorForActiveQuery();
-                return;
+            if (op.equals("is not null")) {
+                return columnName + " IS NOT NULL";
             }
-
-            popup = new Shell(getShell(), SWT.ON_TOP | SWT.RESIZE);
-            popup.setLayout(new FillLayout());
-            Control editControl;
-            try {
-                editControl = createObjectPanel(popup);
-            } catch (PartInitException e1) {
-                DBWorkbench.getPlatformUI().showError("Object info", "Error opening object info", e1);
-                popup.dispose();
-                return;
+            if (CommonUtils.isEmpty(rawValue)) {
+                return "";
             }
-
-            Point controlRect = editControl.computeSize(-1, -1);
-
-            Rectangle parentRect = getDisplay().map(activeObjectPanel, null, getBounds());
-            Rectangle displayRect = getMonitor().getClientArea();
-            int width = Math.min(filterComposite.getSize().x, Math.max(MIN_INFO_PANEL_WIDTH, controlRect.x + 30));
-            int height = Math.min(MAX_INFO_PANEL_HEIGHT, Math.max(MIN_INFO_PANEL_HEIGHT, controlRect.y + 30));
-            int x = parentRect.x + e.x + 1;
-            int y = parentRect.y + e.y + 1;
-            if (y + height > displayRect.y + displayRect.height) {
-                y = parentRect.y - height;
-            }
-            popup.setBounds(x, y, width, height);
-            popup.setVisible(true);
-            editControl.setFocus();
-
-            editControl.addFocusListener(new FocusAdapter() {
-                @Override
-                public void focusLost(FocusEvent e) {
-                    popup.dispose();
-                }
-            });
-        }
-
-        @Override
-        public Point computeSize(int wHint, int hHint, boolean changed) {
-            int maxWidth = 0;
-            for (Control control = viewer.getControl().getParent(); maxWidth == 0 && control != null; control = control.getParent()) {
-                maxWidth = control.getSize().x / 4;
-            }
-            GC sizingGC = new GC(this);
-            sizingGC.setFont(BaseThemeSettings.instance.baseFont);
-            Point textSize = sizingGC.textExtent(activeDisplayName);
-
-            int maxTextLength = compactMode ? 16 : 24;
-
-            int maxFilterTextWidth = sizingGC.textExtent("X".repeat(maxTextLength)).x;
-            sizingGC.dispose();
-            DBPImage activeObjectImage = getActiveObjectImage();
-            if (activeObjectImage != null) {
-                Image image = DBeaverIcons.getImage(activeObjectImage);
-                textSize.x += image.getBounds().width + 4;
-            }
-            if (textSize.x < maxFilterTextWidth) {
-                maxFilterTextWidth = textSize.x;
-            }
-            return new Point(
-                Math.max(maxFilterTextWidth, Math.min(textSize.x + 10, maxWidth)),
-                filterExpanded ? filtersText.getSize().y : Math.min(textSize.y + 6, MIN_FILTER_TEXT_HEIGHT));
-        }
-
-        @Override
-        protected void paintPanel(PaintEvent e) {
-            Point hintSize = computeSize(SWT.DEFAULT, SWT.DEFAULT);
-            int panelHeight = hintSize.y;
-            e.gc.setFont(BaseThemeSettings.instance.baseFont);
-            e.gc.setForeground(shadowColor);
-            if (hover) {
-                Color background = e.gc.getBackground();
-                boolean isDarkBG = UIUtils.isDark(background.getRGB());
-                RGB blendRGB = isDarkBG ? new RGB(255, 255, 255) : new RGB(0, 0, 0);
-                RGB hoverRgb = UIUtils.blend(background.getRGB(), blendRGB, 90);
-                Color hoverBgColor = UIUtils.getSharedTextColors().getColor(hoverRgb);
-
-                e.gc.setBackground(hoverBgColor);
-                e.gc.fillRectangle(e.x, e.y, e.width - 3, panelHeight);
-                e.gc.drawLine(
-                    e.x + e.width - 4, e.y + 2,
-                    e.x + e.width - 4, e.y + e.height - 4);
-            } else {
-                e.gc.drawLine(
-                    e.x + e.width - 4, e.y + 2,
-                    e.x + e.width - 4, e.y + e.height - 4);
-            }
-
-            e.gc.setForeground(e.gc.getDevice().getSystemColor(SWT.COLOR_DARK_GREEN));
-            e.gc.setClipping(e.x, e.y, e.width - 8, e.height);
-
-            int textOffset = 2;
-            DBPImage activeObjectImage = getActiveObjectImage();
-            if (activeObjectImage != null) {
-                Image icon = DBeaverIcons.getImage(activeObjectImage);
-                Rectangle iconBounds = icon.getBounds();
-                e.gc.drawImage(icon, 2, (e.height - iconBounds.height) / 2);
-                textOffset += iconBounds.width + 2;
-            }
-            int textHeight = e.gc.getFontMetrics().getHeight();
-            e.gc.drawText(activeDisplayName, textOffset, (e.height - textHeight) / 2);
-            e.gc.setClipping((Rectangle) null);
-        }
-    }
-
-    private class HistoryPanel extends FilterPanel {
-
-        private final Image dropImageE, dropImageD;
-        private TableItem hoverItem;
-        private Shell popup;
-
-        HistoryPanel(Composite addressBar) {
-            super(addressBar, SWT.NONE);
-            setToolTipText(ResultSetMessages.filter_panel_filters_history_text);
-            dropImageE = DBeaverIcons.getImage(UIIcon.DROP_DOWN);
-            dropImageD = new Image(dropImageE.getDevice(), dropImageE, SWT.IMAGE_GRAY);
-
-            GridData gd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING | GridData.FILL_VERTICAL);
-            gd.heightHint = MIN_FILTER_TEXT_HEIGHT;
-            gd.widthHint = dropImageE.getBounds().width + 6;
-            setLayoutData(gd);
-
-            addDisposeListener(e -> UIUtils.dispose(dropImageD));
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseUp(MouseEvent e) {
-                    showFilterHistoryPopup();
-                }
-            });
-        }
-
-        @Override
-        protected void paintPanel(PaintEvent e) {
-            e.gc.setForeground(shadowColor);
-            e.gc.drawLine(
-                    e.x + 2, e.y + 2,
-                    e.x + 2, e.y + e.height - 4);
-            if (hover) {
-                e.gc.drawImage(dropImageE, e.x + 4, e.y + 2);
-            } else {
-                e.gc.drawImage(dropImageD, e.x + 4, e.y + 2);
-            }
-        }
-
-        private void showFilterHistoryPopup() {
-            if (popup != null && !popup.isDisposed()) {
-                closeHistoryPopup();
-                return;
-            }
-
-            popup = new Shell(getShell(), SWT.NO_TRIM);
-            popup.setLayout(new FillLayout());
-
-            Composite composite = new Composite(popup, SWT.NONE);
-            GridLayoutFactory.fillDefaults().margins(2, 2).applyTo(composite);
-            new CompositeBorderPainter(composite);
-
-            String query = getActiveSourceQueryNormalized(false);
-            if (filtersHistory.isEmpty()) {
-                loadFiltersHistory(query);
-            }
-
-            Table editControl = createFilterHistoryPanel(composite, filtersHistory);
-
-            var context = viewer.getExecutionContext();
-            if (viewer.getFilterManager().isPersistent() && context != null && editControl.getItemCount() > 0) {
-                var manageButton = new Button(composite, SWT.PUSH);
-                manageButton.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_END));
-                manageButton.setText("Manage Filters");
-                manageButton.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
-                    closeHistoryPopup();
-
-                    var dialog = new ResultSetFilterDialog(
-                        getShell(),
-                        context,
-                        filtersHistory,
-                        viewer.getFilterManager(),
-                        query
-                    );
-                    if (dialog.open() == IDialogConstants.OK_ID) {
-                        // Reload filters to reflect possible changes in the dialog
-                        loadFiltersHistory(query);
-
-                        var filter = dialog.getSelectedFilter();
-                        if (filter == null) {
-                            // Did the user delete the current filter?
-                            filter = filtersHistory.stream()
-                                .filter(f -> f.text().equals(filtersText.getText()))
-                                .findFirst().orElse(null);
-                        }
-                        setQueryFilter(filter);
-                        setCustomDataFilter();
-                    }
-                }));
-                UIUtils.asyncExec(() -> composite.setBackground(editControl.getBackground()));
-            }
-
-            Point parentRect = getDisplay().map(filtersText, null, new Point(0, 0));
-            Rectangle displayRect = getMonitor().getClientArea();
-
-            int x = parentRect.x;
-            int width = filtersText.getSize().x + historyPanel.getSize().x;
-            if (filterExpandPanel != null) {
-                int w = filterExpandPanel.getSize().x;
-                x -= w;
-                width += w;
-            }
-            if (executePanel != null) {
-                width += executePanel.getSize().x;
-            }
-            int height = editControl.getItemCount() <= 0 ? editControl.getItemHeight() :
-                Math.min(MAX_HISTORY_PANEL_HEIGHT, popup.computeSize(SWT.DEFAULT, SWT.DEFAULT).y);
-            int y = parentRect.y + getSize().y;
-            if (y + height > displayRect.y + displayRect.height) {
-                y = parentRect.y - height;
-            }
-            popup.setBounds(x, y, width, height);
-            int tableWidth = editControl.getSize().x - editControl.getBorderWidth() * 2;
-            final ScrollBar vsb = editControl.getVerticalBar();
-            if (vsb != null) {
-                tableWidth -= vsb.getSize().x;
-            }
-            int queryWidth = (int) (tableWidth * 0.7f) - 2;
-            int titleWidth = tableWidth - queryWidth - 2;
-            editControl.getColumn(0).setWidth(queryWidth);
-            editControl.getColumn(1).setWidth(titleWidth);
-
-            var onFocusLost = FocusListener.focusLostAdapter(e -> UIUtils.asyncExec(() -> {
-                if (popup == null || popup.isDisposed()) {
-                    return;
-                }
-                var focusControl = popup.getDisplay().getFocusControl();
-                if (focusControl != null && !UIUtils.isParent(popup, focusControl)) {
-                    // Do not nullify it to avoid double-opening of popup
-                    // when user click on button and popup is already visible
-                    popup.dispose();
-                }
-            }));
-            Control[] compChildren = composite.getChildren();
-            for (Control child : compChildren) {
-                child.addFocusListener(onFocusLost);
-            }
-
-            popup.setVisible(true);
-            if (compChildren.length > 1) {
-                // Set focus to button
-                compChildren[1].setFocus();
-            }
-        }
-
-        private void closeHistoryPopup() {
-            if (popup != null) {
-                popup.dispose();
-                popup = null;
+            String quoted = quoteValue(rawValue, attr, dataSource);
+            switch (op) {
+                case "=":
+                    return columnName + " = " + quoted;
+                case "!=":
+                    return columnName + " <> " + quoted;
+                case "contains":
+                    return columnName + " LIKE " + quoteLiteral(dataSource, "%" + rawValue + "%");
+                case "starts with":
+                    return columnName + " LIKE " + quoteLiteral(dataSource, rawValue + "%");
+                case "ends with":
+                    return columnName + " LIKE " + quoteLiteral(dataSource, "%" + rawValue);
+                case ">":
+                    return columnName + " > " + quoted;
+                case ">=":
+                    return columnName + " >= " + quoted;
+                case "<":
+                    return columnName + " < " + quoted;
+                case "<=":
+                    return columnName + " <= " + quoted;
+                default:
+                    return "";
             }
         }
 
         @NotNull
-        private Table createFilterHistoryPanel(@NotNull Composite popup, @NotNull List<QMQueryFilter> filters) {
-            var historyViewer = new TableViewer(popup, SWT.FULL_SELECTION | SWT.SINGLE);
-            historyViewer.setContentProvider(new ListContentProvider());
-
-            var historyTable = historyViewer.getTable();
-            GridData gd = new GridData(SWT.FILL, SWT.FILL, true, true);
-            historyTable.setLayoutData(gd);
-
-            var filterTextColumn = new TableViewerColumn(historyViewer, SWT.LEFT);
-            filterTextColumn.setLabelProvider(new StyledCellLabelProvider() {
-                @Override
-                public void update(@NotNull ViewerCell cell) {
-                    cell.setText(((QMQueryFilter) cell.getElement()).text());
-                    cell.setFont(BaseThemeSettings.instance.monospaceFont);
-                }
-            });
-
-            var filterTitleColumn = new TableViewerColumn(historyViewer, SWT.RIGHT);
-            filterTitleColumn.setLabelProvider(new StyledCellLabelProvider() {
-                @Override
-                public void update(@NotNull ViewerCell cell) {
-                    cell.setText(((QMQueryFilter) cell.getElement()).title());
-                    cell.setForeground(NavigatorThemeSettings.instance.hintColor);
-                }
-            });
-
-            var currentFilterText = filtersText.getText();
-            var entries = filters.stream()
-                .filter(f -> !f.text().equals(currentFilterText))
-                .toList();
-
-            historyViewer.setInput(entries);
-
-            historyTable.addKeyListener(KeyListener.keyPressedAdapter(e -> {
-                TableItem item = hoverItem;
-                if (item == null) {
-                    final int selectionIndex = historyTable.getSelectionIndex();
-                    if (selectionIndex != -1) {
-                        item = historyTable.getItem(selectionIndex);
-                    }
-                }
-                if (item != null && !item.isDisposed()) {
-                    switch (e.keyCode) {
-                        case SWT.CR, SWT.SPACE -> {
-                            final String newFilter = item.getText();
-                            closeHistoryPopup();
-                            setFilterValue(newFilter);
-                            setCustomDataFilter();
-                        }
-                        case SWT.ARROW_UP -> {
-                            if (historyTable.getSelectionIndex() <= 0) {
-                                closeHistoryPopup();
-                            }
-                        }
-                    }
-                }
-            }));
-            historyTable.addMouseTrackListener(MouseTrackListener.mouseExitAdapter(e -> hoverItem = null));
-            historyTable.addMouseMoveListener(e -> hoverItem = historyTable.getItem(new Point(e.x, e.y)));
-            historyTable.addMouseListener(MouseListener.mouseDownAdapter(e -> {
-                if (hoverItem != null) {
-                    final String newFilter = hoverItem.getText();
-                    closeHistoryPopup();
-                    setFilterValue(newFilter);
-                    setCustomDataFilter();
-                }
-            }));
-
-            return historyTable;
+        private String quoteValue(@NotNull String raw, @NotNull DBDAttributeBinding attr, @Nullable DBPDataSource dataSource) {
+            DBPDataKind kind = attr.getDataKind();
+            if (kind == DBPDataKind.NUMERIC || kind == DBPDataKind.BOOLEAN) {
+                return raw;
+            }
+            return quoteLiteral(dataSource, raw);
         }
 
-    }
-
-    private class FilterExpandPanel extends FilterPanel {
-
-        private final Image enabledImageExpand, disabledImageExpand;
-        private final Image enabledImageCollapse, disabledImageCollapse;
-
-        FilterExpandPanel(Composite addressBar) {
-            super(addressBar, SWT.NO_FOCUS);
-            setToolTipText(ResultSetMessages.filter_panel_expand_panel_text);
-            enabledImageExpand = DBeaverIcons.getImage(UIIcon.FIT_WINDOW);
-            disabledImageExpand = new Image(enabledImageExpand.getDevice(), enabledImageExpand, SWT.IMAGE_GRAY);
-            enabledImageCollapse = DBeaverIcons.getImage(UIIcon.ORIGINAL_SIZE);
-            disabledImageCollapse = new Image(enabledImageCollapse.getDevice(), enabledImageCollapse, SWT.IMAGE_GRAY);
-            addDisposeListener(e -> {
-                UIUtils.dispose(disabledImageExpand);
-                UIUtils.dispose(disabledImageCollapse);
-            });
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseUp(MouseEvent e) {
-                    togglePanelExpand();
-                }
-            });
-
-            GridData gd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING | GridData.FILL_VERTICAL);
-            gd.heightHint = MIN_FILTER_TEXT_HEIGHT;
-            gd.widthHint = enabledImageExpand.getBounds().width + 4;
-            setLayoutData(gd);
+        @NotNull
+        private String quoteLiteral(@Nullable DBPDataSource dataSource, @NotNull String value) {
+            if (dataSource != null) {
+                return "'" + SQLUtils.escapeString(dataSource, value) + "'";
+            }
+            return "'" + value.replace("'", "''") + "'";
         }
 
-        @Override
-        protected void paintPanel(PaintEvent e) {
-            e.gc.setForeground(shadowColor);
-            if (hover) {
-                e.gc.drawImage(filterExpanded ? enabledImageCollapse : enabledImageExpand, e.x, e.y + 2);
-            } else {
-                e.gc.drawImage(filterExpanded ? disabledImageCollapse : disabledImageExpand, e.x, e.y + 2);
-            }
-        }
-    }
-
-    private void togglePanelExpand() {
-        filterExpanded = !filterExpanded;
-
-        GridData gd = (GridData) filtersText.getLayoutData();
-        gd.heightHint = filtersText.getLineHeight() * (filterExpanded ? 5 : 1);
-        filtersText.redraw();
-        this.getParent().getParent().layout(true);
-    }
-
-    private abstract class ToolItemPanel extends FilterPanel {
-
-        private final Image enabledImage, disabledImage;
-        private final int style;
-
-        protected ToolItemPanel(Composite addressBar, DBPImage image, String toolTip, int style) {
-            super(addressBar, SWT.NONE);
-            this.style = style;
-            setToolTipText(toolTip);
-            enabledImage = DBeaverIcons.getImage(image);
-            disabledImage = new Image(enabledImage.getDevice(), enabledImage, SWT.IMAGE_GRAY);
-            addDisposeListener(e -> UIUtils.dispose(disabledImage));
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseUp(MouseEvent e) {
-                    if (executeAction(e)) {
-                        redraw();
-                    }
-                }
-            });
-
-            GridData gd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING | GridData.FILL_VERTICAL);
-            gd.heightHint = MIN_FILTER_TEXT_HEIGHT;
-            gd.widthHint = 4 + enabledImage.getBounds().width;
-            if ((this.style & SWT.LEFT) == SWT.LEFT) gd.widthHint += 4;
-            if ((this.style & SWT.RIGHT) == SWT.RIGHT) gd.widthHint += 4;
-            setLayoutData(gd);
+        void updateRoleVisibility(boolean isLast, boolean canRemove) {
+            addBtn.setVisible(isLast);
+            removeBtn.setVisible(canRemove);
+            // Hide connector on the last row (no row to connect to after it).
+            connector.setVisible(!isLast);
         }
 
-        @Override
-        protected void paintPanel(PaintEvent e) {
-            e.gc.setForeground(shadowColor);
-            int x = e.x;
-            if ((this.style & SWT.LEFT) == SWT.LEFT) {
-                x += 4;
-                e.gc.drawLine(x, e.y + 2, x, e.y + e.height - 4);
-                x += 6;
-            }
-            if (viewer.isRefreshInProgress()) {
-                e.gc.drawImage(DBeaverIcons.getImage(UIIcon.CLOSE), x, e.y + 2);
-            } else if (isItemEnabled()) {
-                e.gc.drawImage(enabledImage, x, e.y + 2);
-            } else {
-                e.gc.drawImage(disabledImage, x, e.y + 2);
-            }
-            if ((this.style & SWT.RIGHT) == SWT.RIGHT) {
-                x += enabledImage.getBounds().width + 4;
-                e.gc.drawLine(x, e.y + 2, x, e.y + e.height - 4);
-            }
+        void moveAbove(@Nullable Control before) {
+            enabled.moveAbove(before);
+            column.moveAbove(before);
+            operator.moveAbove(before);
+            value.moveAbove(before);
+            connector.moveAbove(before);
+            addBtn.moveAbove(before);
+            removeBtn.moveAbove(before);
         }
 
-        protected abstract boolean isItemEnabled();
-
-        protected abstract boolean executeAction(MouseEvent e);
-
-    }
-
-    private class RefreshPanel extends ToolItemPanel {
-
-        RefreshPanel(Composite addressBar) {
-            super(addressBar, UIIcon.REFRESH, ResultSetMessages.controls_resultset_viewer_action_refresh, SWT.RIGHT);
+        void reset() {
+            enabled.setSelection(true);
+            if (column.getItemCount() > 0) {
+                column.select(0);
+            }
+            operator.select(0);
+            value.setText("");
+            connector.select(0);
         }
 
-        @Override
-        protected boolean isItemEnabled() {
-            return !viewer.isRefreshInProgress();
-        }
-
-        @Override
-        protected boolean executeAction(MouseEvent e) {
-            if (isItemEnabled()) {
-                viewer.refreshData(null);
-                return true;
-            }
-            return false;
-        }
-    }
-
-    private class ExecutePanel extends ToolItemPanel {
-
-        ExecutePanel(Composite addressBar) {
-            super(addressBar, UIIcon.SQL_EXECUTE, ResultSetMessages.sql_editor_resultset_filter_panel_btn_apply, SWT.NONE);
-        }
-
-        @Override
-        protected boolean isItemEnabled() {
-            if (viewer.isRefreshInProgress() && isEnabled()) {
-                return false;
-            }
-            DBCExecutionContext context = viewer.getExecutionContext();
-            if (context == null) {
-                return false;
-            }
-            StringBuilder currentCondition = new StringBuilder();
-            try {
-                SQLUtils.appendConditionString(
-                    viewer.getModel().getDataFilter(),
-                    context.getDataSource(),
-                    null,
-                    currentCondition,
-                    true
-                );
-            } catch (DBException e) {
-                log.error(e);
-                return false;
-            }
-            return !currentCondition.toString().trim().equals(filtersText.getText().trim());
-        }
-
-        @Override
-        protected boolean executeAction(MouseEvent e) {
-            if (isItemEnabled()) {
-                setCustomDataFilter();
-                return true;
-            }
-            return false;
-        }
-    }
-
-    private class HistoryMenuListener extends SelectionAdapter {
-        private final ToolItem dropdown;
-        private final boolean back;
-        HistoryMenuListener(ToolItem item, boolean back) {
-            this.dropdown = item;
-            this.back = back;
-        }
-
-        @Override
-        public void widgetSelected(SelectionEvent e) {
-            int historyPosition = viewer.getHistoryPosition();
-            List<ResultSetViewer.HistoryStateItem> stateHistory = viewer.getStateHistory();
-            if (e.detail == SWT.ARROW) {
-                ToolItem item = (ToolItem) e.widget;
-                Rectangle rect = item.getBounds();
-                Point pt = item.getParent().toDisplay(new Point(rect.x, rect.y));
-
-                if (historyMenu != null) {
-                    historyMenu.dispose();
-                }
-                historyMenu = new Menu(dropdown.getParent().getShell());
-                for (int i = historyPosition + (back ? -1 : 1); i >= 0 && i < stateHistory.size(); i += back ? -1 : 1) {
-                    MenuItem mi = new MenuItem(historyMenu, SWT.NONE);
-                    ResultSetViewer.HistoryStateItem state = stateHistory.get(i);
-                    mi.setText(state.describeState());
-                    final int statePosition = i;
-                    mi.addSelectionListener(new SelectionAdapter() {
-                        @Override
-                        public void widgetSelected(SelectionEvent e) {
-                            viewer.navigateHistory(statePosition);
-                        }
-                    });
-                }
-                historyMenu.setLocation(pt.x, pt.y + rect.height);
-                historyMenu.setVisible(true);
-            } else {
-                int newPosition = back ? historyPosition - 1 : historyPosition + 1;
-                viewer.navigateHistory(newPosition);
-            }
-        }
-    }
-
-    private abstract static class AbstractDropDownListener extends SelectionAdapter {
-        private Menu ddMenu;
-        private MenuManager menuManager;
-
-        @Override
-        public void widgetSelected(SelectionEvent e) {
-            if (e.detail == SWT.ARROW) {
-                ToolItem item = (ToolItem) e.widget;
-                {
-                    if (menuManager == null) {
-                        menuManager = new MenuManager();
-                        item.addDisposeListener(e1 -> menuManager.dispose());
-                    } else {
-                        menuManager.removeAll();
-                    }
-
-                    fillDropDownMenu(menuManager);
-
-                    if (ddMenu == null) {
-                        ddMenu = menuManager.createContextMenu(item.getParent().getShell());
-                    } else {
-                        menuManager.update();
-                    }
-                }
-                Rectangle rect = item.getBounds();
-                Point pt = item.getParent().toDisplay(new Point(rect.x, rect.y));
-                ddMenu.setLocation(pt.x, pt.y + rect.height);
-                ddMenu.setVisible(true);
-            } else {
-                executeDefaultAction();
-            }
-        }
-
-        protected abstract void fillDropDownMenu(MenuManager menuManager);
-
-        protected abstract void executeDefaultAction();
-    }
-
-    private class EraseItemListener extends AbstractDropDownListener {
-        @Override
-        protected void fillDropDownMenu(MenuManager menuManager) {
-            menuManager.add(ActionUtils.makeCommandContribution(viewer.getSite(), IResultSetCommands.CMD_FILTER_CLEAR_SETTING));
-            if (viewer.getDataFilter().hasHiddenAttributes()) {
-                menuManager.add(ActionUtils.makeCommandContribution(
-                    viewer.getSite(),
-                    SpreadsheetCommandHandler.CMD_SHOW_COLUMNS,
-                    ResultSetMessages.controls_resultset_viewer_show_hidden_columns,
-                    null));
-            }
-            if (viewer.hasColorOverrides()) {
-                menuManager.add(new ResetAllColorAction(viewer));
-            }
-            if (viewer.hasColumnTransformers()) {
-                menuManager.add(new FilterResetAllTransformersAction(viewer));
-            }
-            if (viewer.getDataFilter().hasPinnedAttributes()) {
-                menuManager.add(new FilterResetAllPinsAction(viewer));
-            }
-            if (menuManager.getSize() > 1) {
-                menuManager.add(new FilterResetAllSettingsAction(viewer));
-            }
-        }
-
-        @Override
-        protected void executeDefaultAction() {
-            viewer.clearDataFilter(true);
-        }
-    }
-
-    private class CustomFilterListener extends AbstractDropDownListener {
-        private final boolean showHistoryItems;
-
-        public CustomFilterListener(boolean showHistoryItems) {
-            this.showHistoryItems = showHistoryItems;
-        }
-
-        @Override
-        protected void fillDropDownMenu(MenuManager menuManager) {
-            menuManager.add(ActionUtils.makeCommandContribution(
-                viewer.getSite(), IResultSetCommands.CMD_FILTER_EDIT_SETTINGS));
-            if (viewer.getDataContainer() instanceof DBSEntity) {
-                menuManager.add(ActionUtils.makeCommandContribution(
-                    viewer.getSite(), IResultSetCommands.CMD_FILTER_SAVE_SETTING));
-            }
-
-            if (showHistoryItems) {
-                menuManager.add(new Separator());
-                menuManager.add(ActionUtils.makeCommandContribution(
-                    viewer.getSite(),
-                    IWorkbenchCommandConstants.NAVIGATE_BACKWARD_HISTORY
-                ));
-                menuManager.add(ActionUtils.makeCommandContribution(
-                    viewer.getSite(),
-                    IWorkbenchCommandConstants.NAVIGATE_FORWARD_HISTORY
-                ));
-                menuManager.add(ActionUtils.makeCommandContribution(
-                    viewer.getSite(),
-                    IResultSetCommands.CMD_FILTER_CLEAR_SETTING
-                ));
-            }
-        }
-
-        @Override
-        protected void executeDefaultAction() {
-            viewer.showFilterSettingsDialog();
+        void dispose() {
+            enabled.dispose();
+            column.dispose();
+            operator.dispose();
+            value.dispose();
+            connector.dispose();
+            addBtn.dispose();
+            removeBtn.dispose();
         }
     }
 
