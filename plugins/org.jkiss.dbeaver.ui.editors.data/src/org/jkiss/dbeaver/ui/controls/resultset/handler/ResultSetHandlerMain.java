@@ -367,9 +367,13 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
                         SWT.ICON_WARNING
                     );
                 } else {
-                    ResultSetUtils.copyToClipboard(
-                        presentation.copySelection(
-                            new ResultSetCopySettings(false, false, false, true, false, null, null, null, DBDDisplayFormat.EDIT)));
+                    // Round 3 audit: also include HTML transfer in the clipboard so Excel paste
+                    // can use a richer format (preserves number alignment, embedded newlines,
+                    // etc.) while plain-text TSV remains the fallback for other targets.
+                    ResultSetCopySettings copySettings = new ResultSetCopySettings(
+                        false, false, false, true, false, null, null, null, DBDDisplayFormat.EDIT);
+                    copySettings.setCopyHTML(true);
+                    ResultSetUtils.copyToClipboard(presentation.copySelection(copySettings));
                 }
                 break;
             case IWorkbenchCommandConstants.EDIT_PASTE:
