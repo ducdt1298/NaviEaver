@@ -68,7 +68,7 @@ public class DBConstants {
     public static final String DATA_SOURCE_PROPERTY_USER = "user"; //NON-NLS-1
     public static final String DATA_SOURCE_PROPERTY_PASSWORD = "password"; //NON-NLS-1
 
-    public static final String NULL_VALUE_LABEL = "[NULL]"; //NON-NLS-1
+    public static final String NULL_VALUE_LABEL = "(Null)"; //NON-NLS-1
 
     // Internal properties prefix. This is a legacy properties marker (used to divide driver properties from provider properties)
     // Left for backward compatibility. Do not use it for new provider property names
