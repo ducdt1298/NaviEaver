@@ -3597,6 +3597,30 @@ public abstract class LightGrid extends Canvas {
             return;
         }
 
+        // Whole-column-header click sorts (Navicat-style).
+        // Plain left-click anywhere on a header cell outside the small sort/filter/icon/resizer hot spots
+        // cycles the column's sort order. Modifier keys (Ctrl/Shift/Alt) preserve the existing
+        // column multi-selection behavior, and Ctrl-as-force-ASC keeps working via the small sort arrow.
+        if (e.button == 1
+            && hoveringOnHeader
+            && hoveringColumn != null
+            && !hoveringOnColumnSorter
+            && !hoveringOnColumnFilter
+            && !hoveringOnColumnResizer
+            && !hoveringOnColumnIcon
+            && !headerColumnDragStarted
+            && !cellColumnDragSelectionOccurring
+            && (e.stateMask & (SWT.SHIFT | SWT.CTRL | SWT.MOD1 | SWT.MOD2 | SWT.ALT)) == 0)
+        {
+            Event sortEvent = new Event();
+            sortEvent.x = e.x;
+            sortEvent.y = e.y;
+            sortEvent.data = hoveringColumn.getElement();
+            sortEvent.stateMask = e.stateMask;
+            notifyListeners(Event_ChangeSort, sortEvent);
+            return;
+        }
+
         if (cellDragSelectionOccurring || cellRowDragSelectionOccurring || cellColumnDragSelectionOccurring) {
             cellDragSelectionOccurring = false;
             cellRowDragSelectionOccurring = false;
