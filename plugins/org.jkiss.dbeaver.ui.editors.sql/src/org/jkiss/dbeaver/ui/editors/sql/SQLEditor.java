@@ -225,6 +225,14 @@ public class SQLEditor extends SQLEditorBase implements
     private Image tmpImage;
     private ToolBarManager topBarMan;
     private ToolBarManager bottomBarMan;
+
+    // Navicat-style top toolbar (above the SQL text): connection / catalog / schema dropdowns
+    // plus the execute commands relocated from the old left vertical bar.
+    private Composite topToolbar;
+    private Combo topConnectionCombo;
+    private Combo topCatalogCombo;
+    private Combo topSchemaCombo;
+    private boolean topSelectorsUpdating;
     private VerticalFolder presentationSwitchFolder;
     private VerticalButton switchPresentationSQLButton;
     private VerticalButton[] switchPresentationExtraButtons;
@@ -1081,7 +1089,12 @@ public class SQLEditor extends SQLEditorBase implements
         sqlEditorPanel = UIUtils.createPlaceholder(resultsSash, 3, 0);
         CSSUtils.markConnectionTypeColor(sqlEditorPanel);
 
-        // Create left vertical toolbar
+        // Navicat-style: row 0 spans all 3 columns and hosts the connection/catalog/schema
+        // dropdowns plus the execute commands relocated from the old left vertical bar.
+        createTopToolbar(sqlEditorPanel);
+
+        // Create left vertical toolbar (now only the bottom toggle cluster — execute commands
+        // live in the top toolbar above)
         createControlsBar(sqlEditorPanel);
 
         sqlExtraPanelSash = new SashForm(sqlEditorPanel, SWT.HORIZONTAL);
@@ -1244,6 +1257,8 @@ public class SQLEditor extends SQLEditorBase implements
     }
 
     private void createControlsBar(Composite sqlEditorPanel) {
+        // Left vertical bar now only holds the bottom toggle cluster (Output/Log/Variables/
+        // Outline). The execute cluster lives in the new top toolbar above the SQL text.
         Composite leftToolPanel = new Composite(sqlEditorPanel, SWT.LEFT) {
             // hack to prevent eclipse from overriding this Composite's class
             @Override
@@ -1260,21 +1275,9 @@ public class SQLEditor extends SQLEditorBase implements
         leftToolPanel.setLayout(panelsLayout);
         leftToolPanel.setLayoutData(new GridData(GridData.FILL_VERTICAL));
 
-        ToolBar topBar = new ToolBar(leftToolPanel, SWT.VERTICAL | SWT.FLAT);
-        topBar.setData(VIEW_PART_PROP_NAME, this);
-        topBarMan = new ToolBarManager(topBar);
-
-        final IMenuService menuService = getSite().getService(IMenuService.class);
-        if (menuService != null) {
-            menuService.populateContributionManager(topBarMan, SIDE_TOP_TOOLBAR_CONTRIBUTION_ID);
-        }
-        topBar.setLayoutData(new GridData(SWT.CENTER, SWT.TOP, true, false));
-        CSSUtils.markConnectionTypeColor(topBar);
-        topBarMan.update(true);
-        topBar.pack();
-
         UIUtils.createEmptyLabel(leftToolPanel, 1, 1).setLayoutData(new GridData(SWT.CENTER, SWT.FILL, true, true));
 
+        final IMenuService menuService = getSite().getService(IMenuService.class);
         bottomBarMan = new ToolBarManager(SWT.VERTICAL | SWT.FLAT);
         bottomBarMan.add(ActionUtils.makeActionContribution(new ShowPreferencesAction(), false));
         if (menuService != null) {
@@ -1289,6 +1292,239 @@ public class SQLEditor extends SQLEditorBase implements
         bottomBarMan.update(true);
 
         updateMultipleResultsPerTabToolItem();
+    }
+
+    /**
+     * Builds the Navicat-style horizontal top toolbar that sits above the SQL text area.
+     * <p>
+     * Layout: {@code [Connection ▾] [Catalog ▾] [Schema ▾] | [Execute ▶] [Execute new tab] ...}
+     * Catalog/Schema dropdowns auto-hide when the active connection's data source doesn't
+     * support them. The execute toolbar is populated from the same contribution URI as the
+     * previous left vertical bar so plugin contributors don't have to register twice.
+     */
+    private void createTopToolbar(Composite sqlEditorPanel) {
+        topToolbar = new Composite(sqlEditorPanel, SWT.NONE);
+        GridLayout toolbarLayout = new GridLayout(5, false);
+        toolbarLayout.marginHeight = 2;
+        toolbarLayout.marginWidth = 4;
+        toolbarLayout.horizontalSpacing = 6;
+        toolbarLayout.verticalSpacing = 0;
+        topToolbar.setLayout(toolbarLayout);
+        GridData topGd = new GridData(SWT.FILL, SWT.TOP, true, false);
+        topGd.horizontalSpan = 3;
+        topToolbar.setLayoutData(topGd);
+        CSSUtils.markConnectionTypeColor(topToolbar);
+
+        topConnectionCombo = new Combo(topToolbar, SWT.READ_ONLY | SWT.DROP_DOWN);
+        topConnectionCombo.setToolTipText("Server / Connection");
+        GridData connGd = new GridData(SWT.BEGINNING, SWT.CENTER, false, false);
+        connGd.widthHint = 200;
+        topConnectionCombo.setLayoutData(connGd);
+        topConnectionCombo.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> onTopConnectionSelected()));
+
+        topCatalogCombo = new Combo(topToolbar, SWT.READ_ONLY | SWT.DROP_DOWN);
+        topCatalogCombo.setToolTipText("Database / Catalog");
+        GridData catGd = new GridData(SWT.BEGINNING, SWT.CENTER, false, false);
+        catGd.widthHint = 160;
+        topCatalogCombo.setLayoutData(catGd);
+        topCatalogCombo.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> onTopCatalogSelected()));
+
+        topSchemaCombo = new Combo(topToolbar, SWT.READ_ONLY | SWT.DROP_DOWN);
+        topSchemaCombo.setToolTipText("Schema");
+        GridData schGd = new GridData(SWT.BEGINNING, SWT.CENTER, false, false);
+        schGd.widthHint = 160;
+        topSchemaCombo.setLayoutData(schGd);
+        topSchemaCombo.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> onTopSchemaSelected()));
+
+        // Vertical separator between dropdowns and the action toolbar.
+        Label sep = new Label(topToolbar, SWT.SEPARATOR | SWT.VERTICAL);
+        GridData sepGd = new GridData(SWT.LEFT, SWT.FILL, false, true);
+        sepGd.heightHint = 22;
+        sep.setLayoutData(sepGd);
+
+        // Reassign topBarMan to the horizontal action toolbar. updateMultipleResultsPerTabToolItem
+        // and other call sites that reference topBarMan continue to work transparently.
+        topBarMan = new ToolBarManager(SWT.HORIZONTAL | SWT.FLAT);
+        final IMenuService menuService = getSite().getService(IMenuService.class);
+        if (menuService != null) {
+            menuService.populateContributionManager(topBarMan, SIDE_TOP_TOOLBAR_CONTRIBUTION_ID);
+        }
+        ToolBar execBar = topBarMan.createControl(topToolbar);
+        execBar.setData(VIEW_PART_PROP_NAME, this);
+        execBar.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, true, false));
+        CSSUtils.markConnectionTypeColor(execBar);
+        topBarMan.update(true);
+
+        // Initial population — onDataSourceChange will re-fire after the editor's
+        // execution context is wired up.
+        refreshTopToolbarSelectors();
+    }
+
+    private void onTopConnectionSelected() {
+        if (topSelectorsUpdating || topConnectionCombo == null || topConnectionCombo.isDisposed()) return;
+        Object data = topConnectionCombo.getData(String.valueOf(topConnectionCombo.getSelectionIndex()));
+        if (data instanceof DBPDataSourceContainer chosen && chosen != getDataSourceContainer()) {
+            setDataSourceContainer(chosen);
+        }
+    }
+
+    private void onTopCatalogSelected() {
+        if (topSelectorsUpdating || topCatalogCombo == null || topCatalogCombo.isDisposed()) return;
+        int idx = topCatalogCombo.getSelectionIndex();
+        if (idx < 0) return;
+        String catalogName = topCatalogCombo.getItem(idx);
+        DBCExecutionContext ctx = getExecutionContext();
+        if (ctx == null) return;
+        DBPDataSource ds = ctx.getDataSource();
+        if (ds == null) return;
+        new AbstractJob("Switch catalog") {
+            @Override
+            protected IStatus run(DBRProgressMonitor monitor) {
+                try {
+                    DBExecUtils.setExecutionContextDefaults(monitor, ds, ctx, catalogName, null, null);
+                } catch (DBException e) {
+                    log.debug("Switch catalog failed", e);
+                }
+                UIUtils.asyncExec(() -> refreshTopToolbarSelectors());
+                return Status.OK_STATUS;
+            }
+        }.schedule();
+    }
+
+    private void onTopSchemaSelected() {
+        if (topSelectorsUpdating || topSchemaCombo == null || topSchemaCombo.isDisposed()) return;
+        int idx = topSchemaCombo.getSelectionIndex();
+        if (idx < 0) return;
+        String schemaName = topSchemaCombo.getItem(idx);
+        DBCExecutionContext ctx = getExecutionContext();
+        if (ctx == null) return;
+        DBPDataSource ds = ctx.getDataSource();
+        if (ds == null) return;
+        // The schema may live UNDER the active catalog (PostgreSQL/Oracle etc.). Passing
+        // newCatalogName=null makes DBExecUtils.changeDefaultObject look the schema up at
+        // root level, which fails for catalog-scoped schemas. Pass the current catalog so
+        // the lookup descends through it; curCatalogName==newCatalogName tells the helper
+        // not to re-fire setDefaultCatalog (schema-only switch).
+        org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults<?,?> defaults = ctx.getContextDefaults();
+        org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults != null ? defaults.getDefaultCatalog() : null;
+        String catalogName = defCatalog != null ? defCatalog.getName() : null;
+        new AbstractJob("Switch schema") {
+            @Override
+            protected IStatus run(DBRProgressMonitor monitor) {
+                try {
+                    DBExecUtils.setExecutionContextDefaults(monitor, ds, ctx, catalogName, catalogName, schemaName);
+                } catch (DBException e) {
+                    log.debug("Switch schema failed", e);
+                }
+                UIUtils.asyncExec(() -> refreshTopToolbarSelectors());
+                return Status.OK_STATUS;
+            }
+        }.schedule();
+    }
+
+    /**
+     * Repopulate the three dropdowns from the current data source / execution context.
+     * Safe to call from the UI thread at any time — guarded by {@link #topSelectorsUpdating}
+     * so the selection listeners don't fire during programmatic updates.
+     */
+    private void refreshTopToolbarSelectors() {
+        if (topConnectionCombo == null || topConnectionCombo.isDisposed()) return;
+        topSelectorsUpdating = true;
+        try {
+            // ----- Connection list (all enabled data sources in the editor's project) -----
+            DBPDataSourceContainer current = getDataSourceContainer();
+            DBPProject project = current != null ? current.getProject() : getProject();
+            topConnectionCombo.removeAll();
+            int selectedConn = -1;
+            if (project != null && project.getDataSourceRegistry() != null) {
+                java.util.List<? extends DBPDataSourceContainer> dataSources =
+                    project.getDataSourceRegistry().getDataSources();
+                int i = 0;
+                for (DBPDataSourceContainer ds : dataSources) {
+                    topConnectionCombo.add(ds.getName());
+                    topConnectionCombo.setData(String.valueOf(i), ds);
+                    if (ds == current) selectedConn = i;
+                    i++;
+                }
+            }
+            if (selectedConn >= 0) topConnectionCombo.select(selectedConn);
+
+            // ----- Catalog + Schema (depend on the active context) -----
+            DBCExecutionContext ctx = getExecutionContext();
+            DBPDataSource ds = ctx != null ? ctx.getDataSource() : null;
+            org.jkiss.dbeaver.model.struct.DBSObjectContainer root =
+                ds != null ? DBUtils.getAdapter(org.jkiss.dbeaver.model.struct.DBSObjectContainer.class, ds) : null;
+            org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults<?,?> defaults =
+                ctx != null ? ctx.getContextDefaults() : null;
+
+            boolean supportsCatalog = defaults != null && defaults.supportsCatalogChange();
+            boolean supportsSchema = defaults != null && defaults.supportsSchemaChange();
+
+            topCatalogCombo.removeAll();
+            topSchemaCombo.removeAll();
+
+            if (supportsCatalog && root != null) {
+                org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults.getDefaultCatalog();
+                try {
+                    java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
+                        root.getChildren(new org.jkiss.dbeaver.model.runtime.VoidProgressMonitor());
+                    if (children != null) {
+                        int sel = -1, i = 0;
+                        for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
+                            if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSCatalog) {
+                                topCatalogCombo.add(child.getName());
+                                if (defCatalog != null && defCatalog.getName().equals(child.getName())) sel = i;
+                                i++;
+                            }
+                        }
+                        if (sel >= 0) topCatalogCombo.select(sel);
+                    }
+                } catch (DBException e) {
+                    log.debug("Catalog list load failed", e);
+                }
+            }
+
+            if (supportsSchema && defaults != null) {
+                // Schema children live under either the default catalog (if catalogs exist)
+                // or directly under the root.
+                org.jkiss.dbeaver.model.struct.DBSObject defSchema = defaults.getDefaultSchema();
+                org.jkiss.dbeaver.model.struct.DBSObjectContainer schemaContainer = null;
+                org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults.getDefaultCatalog();
+                if (defCatalog instanceof org.jkiss.dbeaver.model.struct.DBSObjectContainer) {
+                    schemaContainer = (org.jkiss.dbeaver.model.struct.DBSObjectContainer) defCatalog;
+                } else if (root != null) {
+                    schemaContainer = root;
+                }
+                if (schemaContainer != null) {
+                    try {
+                        java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
+                            schemaContainer.getChildren(new org.jkiss.dbeaver.model.runtime.VoidProgressMonitor());
+                        if (children != null) {
+                            int sel = -1, i = 0;
+                            for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
+                                if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSSchema) {
+                                    topSchemaCombo.add(child.getName());
+                                    if (defSchema != null && defSchema.getName().equals(child.getName())) sel = i;
+                                    i++;
+                                }
+                            }
+                            if (sel >= 0) topSchemaCombo.select(sel);
+                        }
+                    } catch (DBException e) {
+                        log.debug("Schema list load failed", e);
+                    }
+                }
+            }
+
+            // Hide combos for unsupported levels.
+            ((GridData) topCatalogCombo.getLayoutData()).exclude = !supportsCatalog;
+            topCatalogCombo.setVisible(supportsCatalog);
+            ((GridData) topSchemaCombo.getLayoutData()).exclude = !supportsSchema;
+            topSchemaCombo.setVisible(supportsSchema);
+            topToolbar.layout(true, true);
+        } finally {
+            topSelectorsUpdating = false;
+        }
     }
 
     private void createPresentationSwitchBar(Composite sqlEditorPanel) {
@@ -3340,6 +3576,12 @@ public class SQLEditor extends SQLEditorBase implements
         refreshActions();
 
         refreshEditorIconAndTitle();
+
+        // Update the Navicat-style top toolbar dropdowns so they reflect the new
+        // connection / context (no-op if the toolbar hasn't been created yet).
+        if (topToolbar != null && !topToolbar.isDisposed()) {
+            refreshTopToolbarSelectors();
+        }
 
         if (syntaxLoaded && lastExecutionContext == executionContext) {
             return;
