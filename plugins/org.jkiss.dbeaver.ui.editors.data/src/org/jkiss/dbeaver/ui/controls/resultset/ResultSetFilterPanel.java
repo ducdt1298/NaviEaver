@@ -175,6 +175,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             this.filtersIme = new IME(this.filtersText, SWT.NONE);
 
             this.filtersText.setFont(BaseThemeSettings.instance.baseFont);
+            // Round 2 Phase 9: stop accepting freeform SQL WHERE — the field is now a read-only
+            // summary of the currently active filter. Use the wizard button on the right to edit.
+            this.filtersText.setEditable(false);
             TextViewerUndoManager undoManager = new TextViewerUndoManager(200);
             undoManager.connect(filtersTextViewer);
             this.filtersTextViewer.setUndoManager(undoManager);
@@ -183,6 +186,21 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             this.filtersText.setLayoutData(gd);
             StyledTextUtils.fillDefaultStyledTextContextMenu(filtersText);
             StyledTextUtils.enableDND(this.filtersText);
+
+            // Open the filter wizard on double-click so the read-only field still feels actionable.
+            this.filtersText.addMouseListener(new DoubleClickMouseAdapter() {
+                @Override
+                public void onMouseDoubleClick(@NotNull org.eclipse.swt.events.MouseEvent e) {
+                    if (viewer.supportsDataFilter()) {
+                        viewer.showFilterSettingsDialog();
+                    }
+                }
+
+                @Override
+                public void onMouseSingleClick(@NotNull org.eclipse.swt.events.MouseEvent e) {
+                    // no-op
+                }
+            });
 
             if (!compactMode) {
                 this.executePanel = new ExecutePanel(filterComposite);
@@ -196,9 +214,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             UIUtils.addDefaultEditActionsSupport(viewer.getSite(), this.filtersText);
 
             UIUtils.addEmptyTextHint(this.filtersText, styledText ->
-                viewer.supportsDataFilter() ?
-                    ResultSetMessages.sql_editor_resultset_filter_panel_text_enter_sql_to_filter:
-                    ResultSetMessages.sql_editor_resultset_filter_panel_text_enter_filter_not_support
+                viewer.supportsDataFilter()
+                    ? "No filter applied — double-click here or use the filter button to add conditions"
+                    : ResultSetMessages.sql_editor_resultset_filter_panel_text_enter_filter_not_support
             );
             this.filtersText.addFocusListener(new FocusListener() {
                 @Override
@@ -368,7 +386,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             List<ResultSetViewer.HistoryStateItem> stateHistory = viewer.getStateHistory();
 
             filtersText.getText();
-            filtersText.setEditable(supportsDataFilter);
+            // Round 2 Phase 9: keep filtersText read-only (it's a summary view, edits go via the wizard).
+            filtersText.setEditable(false);
             if (executePanel != null) {
                 executePanel.setEnabled(supportsDataFilter);
             }
@@ -436,7 +455,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 filterExpandPanel.setVisible(enable);
             }
             historyPanel.setVisible(enable);
-            filtersText.setEditable(viewer.supportsDataFilter() && enable);
+            // Round 2 Phase 9: always read-only — editing goes through the filter wizard dialog.
+            filtersText.setEditable(false);
             //filtersText.setEnabled(enable);
             //filtersText.setVisible(enable);
             if (executePanel != null) {
