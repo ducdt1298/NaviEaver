@@ -31,6 +31,7 @@ import org.jkiss.dbeaver.model.DBPDataKind;
 import org.jkiss.dbeaver.model.DBPDataSource;
 import org.jkiss.dbeaver.model.DBUtils;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
+import org.jkiss.dbeaver.model.data.DBDAttributeConstraint;
 import org.jkiss.dbeaver.model.data.DBDDataFilter;
 import org.jkiss.dbeaver.model.sql.SQLUtils;
 import org.jkiss.dbeaver.ui.DBeaverIcons;
@@ -89,6 +90,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final ResultSetViewer viewer;
 
     private final ToolItem filterToggle;
+    private final ToolItem sortToggle;
     private final ToolBar headerToolbar;
 
     private final Composite conditionsArea;
@@ -97,6 +99,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final Button applyBtn;
     private final Button moveUpBtn;
     private final Button moveDownBtn;
+
+    private final Composite sortArea;
+    private final Composite sortRowsHost;
+    private final List<SortRow> sortRows = new ArrayList<>();
+    private boolean sortVisible = false;
+    @Nullable
+    private SortRow selectedSortRow;
 
     private final List<ConditionRow> conditionRows = new ArrayList<>();
     private boolean conditionsVisible = false;
@@ -148,6 +157,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         filterToggle.setToolTipText("Show / hide the filter conditions");
         filterToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(
             e -> setConditionsVisible(filterToggle.getSelection())));
+
+        sortToggle = new ToolItem(headerToolbar, SWT.CHECK);
+        sortToggle.setImage(DBeaverIcons.getImage(UIIcon.SORT));
+        sortToggle.setText("Sort");
+        sortToggle.setToolTipText("Show / hide the sort conditions");
+        sortToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(
+            e -> setSortVisible(sortToggle.getSelection())));
 
         // Conditions area — hidden by default. Toggling the Filter button shows it.
         conditionsArea = new Composite(this, SWT.NONE);
@@ -221,8 +237,67 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         });
         defaultBg = null; // null = inherit container background
 
+        // ----- Sort area (mirrors the filter area, hidden by default) ------------------------
+        sortArea = new Composite(this, SWT.NONE);
+        GridData sortGd = new GridData(GridData.FILL_HORIZONTAL);
+        sortGd.exclude = true;
+        sortArea.setLayoutData(sortGd);
+        sortArea.setVisible(false);
+        GridLayout sortLayout = new GridLayout(1, false);
+        sortLayout.marginHeight = 2;
+        sortLayout.marginWidth = 2;
+        sortLayout.verticalSpacing = 2;
+        sortArea.setLayout(sortLayout);
+
+        sortRowsHost = new Composite(sortArea, SWT.NONE);
+        sortRowsHost.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        GridLayout sortRowsLayout = new GridLayout(5, false);
+        sortRowsLayout.marginHeight = 0;
+        sortRowsLayout.marginWidth = 0;
+        sortRowsLayout.verticalSpacing = 1;
+        sortRowsLayout.horizontalSpacing = 2;
+        sortRowsHost.setLayout(sortRowsLayout);
+
+        // Sort footer — single Apply button (icon + text). Move up/down is implicit via the
+        // per-row position, and Reset is replaced by the per-row ✕ + the Sort toggle.
+        Composite sortFooter = new Composite(sortArea, SWT.NONE);
+        sortFooter.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        GridLayout sortFooterLayout = new GridLayout(3, false);
+        sortFooterLayout.marginWidth = 0;
+        sortFooterLayout.marginHeight = 0;
+        sortFooterLayout.horizontalSpacing = 4;
+        sortFooterLayout.verticalSpacing = 0;
+        sortFooterLayout.marginTop = 2;
+        sortFooter.setLayout(sortFooterLayout);
+
+        GridData sortUpGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        sortUpGd.widthHint = 22;
+        sortUpGd.heightHint = 22;
+        Button sortMoveUpBtn = new Button(sortFooter, SWT.PUSH);
+        sortMoveUpBtn.setImage(DBeaverIcons.getImage(UIIcon.ARROW_UP));
+        sortMoveUpBtn.setLayoutData(sortUpGd);
+        sortMoveUpBtn.setToolTipText("Move the focused sort column up");
+        sortMoveUpBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSortSelected(-1)));
+
+        GridData sortDownGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        sortDownGd.widthHint = 22;
+        sortDownGd.heightHint = 22;
+        Button sortMoveDownBtn = new Button(sortFooter, SWT.PUSH);
+        sortMoveDownBtn.setImage(DBeaverIcons.getImage(UIIcon.ARROW_DOWN));
+        sortMoveDownBtn.setLayoutData(sortDownGd);
+        sortMoveDownBtn.setToolTipText("Move the focused sort column down");
+        sortMoveDownBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> moveSortSelected(1)));
+
+        Button sortApplyBtn = new Button(sortFooter, SWT.PUSH);
+        sortApplyBtn.setImage(DBeaverIcons.getImage(UIIcon.OK_MARK));
+        sortApplyBtn.setText("Apply");
+        sortApplyBtn.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false));
+        sortApplyBtn.setToolTipText("Apply the sort columns to the result set");
+        sortApplyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applySort()));
+
         // Always have at least one row so the user has somewhere to type.
         addConditionRow(null);
+        addSortRow(null);
 
         // Legacy edit-control alias — exposed via getEditControl/filtersText for other code paths.
         // ToolItem is not a Control so we use the parent ToolBar instead.
@@ -672,6 +747,253 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             operator.dispose();
             value.dispose();
             connector.dispose();
+            addBtn.dispose();
+            removeBtn.dispose();
+        }
+    }
+
+    // ================================================================================
+    // Sort panel
+    // ================================================================================
+
+    private void setSortVisible(boolean visible) {
+        sortVisible = visible;
+        ((GridData) sortArea.getLayoutData()).exclude = !visible;
+        sortArea.setVisible(visible);
+        sortToggle.setSelection(visible);
+        if (visible) {
+            // Seed sort rows from the current data filter so the panel reflects the live sort order.
+            syncSortRowsFromFilter();
+        }
+        getParent().getParent().layout(true, true);
+    }
+
+    private void syncSortRowsFromFilter() {
+        if (!viewer.supportsDataFilter()) {
+            return;
+        }
+        DBDDataFilter filter = viewer.getModel().getDataFilter();
+        // Collect attribute constraints that already have a sort position.
+        List<DBDAttributeConstraint> sorted = new ArrayList<>();
+        for (DBDAttributeConstraint c : filter.getConstraints()) {
+            if (c.getOrderPosition() > 0) {
+                sorted.add(c);
+            }
+        }
+        sorted.sort((a, b) -> Integer.compare(a.getOrderPosition(), b.getOrderPosition()));
+        // Wipe existing rows and rebuild.
+        for (SortRow r : sortRows) {
+            r.dispose();
+        }
+        sortRows.clear();
+        selectedSortRow = null;
+        if (sorted.isEmpty()) {
+            addSortRow(null);
+        } else {
+            for (DBDAttributeConstraint c : sorted) {
+                SortRow row = new SortRow(sortRowsHost);
+                row.selectAttribute(c.getAttribute());
+                row.descending.select(c.isOrderDescending() ? 1 : 0);
+                sortRows.add(row);
+            }
+            rebuildSortRowsLayout();
+        }
+    }
+
+    private void addSortRow(@Nullable SortRow after) {
+        SortRow row = new SortRow(sortRowsHost);
+        int insertIndex = after == null ? sortRows.size() : sortRows.indexOf(after) + 1;
+        sortRows.add(insertIndex, row);
+        rebuildSortRowsLayout();
+    }
+
+    private void removeSortRow(@NotNull SortRow row) {
+        if (sortRows.size() <= 1) {
+            row.reset();
+            return;
+        }
+        sortRows.remove(row);
+        row.dispose();
+        rebuildSortRowsLayout();
+    }
+
+    private void rebuildSortRowsLayout() {
+        for (int i = 0; i < sortRows.size(); i++) {
+            sortRows.get(i).updateRoleVisibility(i == sortRows.size() - 1, sortRows.size() > 1);
+        }
+        sortRowsHost.layout(true, true);
+        getParent().getParent().layout(true, true);
+    }
+
+    private void moveSortSelected(int delta) {
+        if (selectedSortRow == null) {
+            return;
+        }
+        int idx = sortRows.indexOf(selectedSortRow);
+        int newIdx = idx + delta;
+        if (idx < 0 || newIdx < 0 || newIdx >= sortRows.size()) {
+            return;
+        }
+        SortRow moving = selectedSortRow;
+        sortRows.remove(idx);
+        sortRows.add(newIdx, moving);
+        for (SortRow r : sortRows) {
+            r.moveBelow(null);
+        }
+        rebuildSortRowsLayout();
+    }
+
+    private void selectSortRow(@NotNull SortRow row) {
+        if (selectedSortRow == row) return;
+        if (selectedSortRow != null && !selectedSortRow.enabled.isDisposed()) {
+            selectedSortRow.applyBackground(defaultBg);
+        }
+        selectedSortRow = row;
+        selectedSortRow.applyBackground(selectionBg);
+    }
+
+    private void applySort() {
+        if (!viewer.supportsDataFilter()) {
+            return;
+        }
+        DBDDataFilter newFilter = new DBDDataFilter(viewer.getModel().getDataFilter());
+        // Clear existing sort positions, then re-assign based on the panel order.
+        for (DBDAttributeConstraint c : newFilter.getConstraints()) {
+            c.setOrderPosition(0);
+            c.setOrderDescending(false);
+        }
+        int pos = 1;
+        for (SortRow row : sortRows) {
+            if (!row.enabled.getSelection()) continue;
+            DBDAttributeBinding attr = row.selectedAttr();
+            if (attr == null) continue;
+            DBDAttributeConstraint c = newFilter.getConstraint(attr);
+            if (c == null) continue;
+            c.setOrderPosition(pos++);
+            c.setOrderDescending(row.descending.getSelectionIndex() == 1);
+        }
+        viewer.setDataFilter(newFilter, true);
+    }
+
+    private class SortRow {
+        private final Button enabled;
+        private final Combo column;
+        private final Combo descending;
+        private final Button addBtn;
+        private final Button removeBtn;
+
+        SortRow(@NotNull Composite parent) {
+            enabled = new Button(parent, SWT.CHECK);
+            enabled.setSelection(true);
+            enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
+
+            column = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
+            column.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+            refreshColumns();
+
+            descending = new Combo(parent, SWT.READ_ONLY | SWT.DROP_DOWN);
+            descending.add("ASC");
+            descending.add("DESC");
+            descending.select(0);
+            descending.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+
+            GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+            addGd.widthHint = 22;
+            addGd.heightHint = 22;
+            addBtn = new Button(parent, SWT.PUSH);
+            addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
+            addBtn.setLayoutData(addGd);
+            addBtn.setToolTipText("Add another sort column");
+            addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> addSortRow(this)));
+
+            GridData rmGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+            rmGd.widthHint = 22;
+            rmGd.heightHint = 22;
+            removeBtn = new Button(parent, SWT.PUSH);
+            removeBtn.setImage(DBeaverIcons.getImage(UIIcon.CLOSE));
+            removeBtn.setLayoutData(rmGd);
+            removeBtn.setToolTipText("Remove this sort column");
+            removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeSortRow(this)));
+
+            // Wire focus/click → selection so the footer ↑/↓ buttons know which row to move.
+            org.eclipse.swt.events.FocusAdapter focus = new org.eclipse.swt.events.FocusAdapter() {
+                @Override
+                public void focusGained(org.eclipse.swt.events.FocusEvent e) {
+                    selectSortRow(SortRow.this);
+                }
+            };
+            enabled.addFocusListener(focus);
+            column.addFocusListener(focus);
+            descending.addFocusListener(focus);
+        }
+
+        @Nullable
+        DBDAttributeBinding selectedAttr() {
+            int idx = column.getSelectionIndex();
+            if (idx < 0) return null;
+            List<DBDAttributeBinding> attrs = getVisibleAttributes();
+            return idx < attrs.size() ? attrs.get(idx) : null;
+        }
+
+        void selectAttribute(@Nullable org.jkiss.dbeaver.model.struct.DBSAttributeBase attr) {
+            if (attr == null) return;
+            List<DBDAttributeBinding> attrs = getVisibleAttributes();
+            for (int i = 0; i < attrs.size(); i++) {
+                if (attrs.get(i).getName().equals(attr.getName())) {
+                    column.select(i);
+                    return;
+                }
+            }
+        }
+
+        void refreshColumns() {
+            String previous = column.getText();
+            column.removeAll();
+            for (DBDAttributeBinding attr : getVisibleAttributes()) {
+                column.add(attr.getName());
+            }
+            if (!CommonUtils.isEmpty(previous)) {
+                int prev = column.indexOf(previous);
+                if (prev >= 0) {
+                    column.select(prev);
+                }
+            }
+            if (column.getSelectionIndex() < 0 && column.getItemCount() > 0) {
+                column.select(0);
+            }
+        }
+
+        void reset() {
+            enabled.setSelection(true);
+            if (column.getItemCount() > 0) column.select(0);
+            descending.select(0);
+        }
+
+        void updateRoleVisibility(boolean isLast, boolean canRemove) {
+            // Keep both cells reserved (same as ConditionRow) so the GridLayout doesn't
+            // shift its column widths when buttons toggle on/off — just hide the widget.
+            addBtn.setVisible(isLast);
+            removeBtn.setVisible(canRemove);
+        }
+
+        void moveBelow(@Nullable Control before) {
+            enabled.moveBelow(before);
+            column.moveBelow(enabled);
+            descending.moveBelow(column);
+            addBtn.moveBelow(descending);
+            removeBtn.moveBelow(addBtn);
+        }
+
+        void applyBackground(@Nullable org.eclipse.swt.graphics.Color bg) {
+            enabled.setBackground(bg);
+            column.setBackground(bg);
+            descending.setBackground(bg);
+        }
+
+        void dispose() {
+            enabled.dispose();
+            column.dispose();
+            descending.dispose();
             addBtn.dispose();
             removeBtn.dispose();
         }
