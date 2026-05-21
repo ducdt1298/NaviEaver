@@ -308,8 +308,15 @@ public class ResultSetViewer extends Viewer
 
         if (supportsDecoratorFeature(IResultSetDecorator.FEATURE_PRESENTATIONS)) {
             this.presentationSwitchFolder = new VerticalFolder(mainPanel, SWT.LEFT);
-            this.presentationSwitchFolder.setLayoutData(new GridData(GridData.FILL_VERTICAL));
+            GridData psfGd = new GridData(GridData.FILL_VERTICAL);
+            this.presentationSwitchFolder.setLayoutData(psfGd);
             CSSUtils.markConnectionTypeColor(this.presentationSwitchFolder);
+            // Honor the user preference: hide the vertical presentation-switch column by default.
+            // Layout-exclude so the grid layout collapses the empty column entirely.
+            if (!DBWorkbench.getPlatform().getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH)) {
+                psfGd.exclude = true;
+                this.presentationSwitchFolder.setVisible(false);
+            }
         } else {
             this.presentationSwitchFolder = null;
         }
@@ -323,8 +330,14 @@ public class ResultSetViewer extends Viewer
 
         if (supportsPanels) {
             this.panelSwitchFolder = new VerticalFolder(mainPanel, SWT.RIGHT);
-            this.panelSwitchFolder.setLayoutData(new GridData(GridData.FILL_VERTICAL));
+            GridData psfGd = new GridData(GridData.FILL_VERTICAL);
+            this.panelSwitchFolder.setLayoutData(psfGd);
             CSSUtils.markConnectionTypeColor(this.panelSwitchFolder);
+            // Honor the user preference: hide the vertical panel-switch column by default.
+            if (!DBWorkbench.getPlatform().getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH)) {
+                psfGd.exclude = true;
+                this.panelSwitchFolder.setVisible(false);
+            }
         } else {
             panelSwitchFolder = null;
         }
@@ -903,7 +916,9 @@ public class ResultSetViewer extends Viewer
         // Update combo
         mainPanel.setRedraw(false);
         try {
-            boolean pVisible = activePresentationDescriptor != null;
+            boolean userWantsVisible = DBWorkbench.getPlatform().getPreferenceStore()
+                .getBoolean(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH);
+            boolean pVisible = userWantsVisible && activePresentationDescriptor != null;
             ((GridData) presentationSwitchFolder.getLayoutData()).exclude = !pVisible;
             presentationSwitchFolder.setVisible(pVisible);
             if (!pVisible) {

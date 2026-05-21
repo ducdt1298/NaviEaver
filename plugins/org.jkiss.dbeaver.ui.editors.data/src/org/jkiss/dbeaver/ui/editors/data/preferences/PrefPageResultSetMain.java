@@ -80,6 +80,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
     private Button ignoreColumnLabelCheck;
     private Button useDateTimeEditor;
     private Button useBrowserCheckbox;
+    private Button showPresentationSwitch;
+    private Button showPanelSwitch;
 
     public PrefPageResultSetMain()
     {
@@ -107,6 +109,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
             store.contains(ModelPreferences.RESULT_SET_ORDERING_POLICY) ||
             store.contains(ModelPreferences.RESULT_SET_USE_FETCH_SIZE) ||
             store.contains(ResultSetPreferences.RESULT_SET_USE_NAVIGATOR_FILTERS) ||
+            store.contains(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH) ||
+            store.contains(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH) ||
             store.contains(ResultSetPreferences.RESULT_SET_CONFIRM_BEFORE_SAVE) ||
             store.contains(ResultSetPreferences.RESULT_SET_SHOW_ERRORS_IN_DIALOG) ||
             store.contains(ResultSetPreferences.RESULT_SET_MARK_CELL_VALUE_OCCURRENCES) ||
@@ -247,6 +251,15 @@ public class PrefPageResultSetMain extends TargetPrefPage {
             );
             useBrowserCheckbox.setToolTipText(DataEditorsMessages.pref_page_database_resultsets_label_image_browser_tip);
 
+            showPresentationSwitch = UIUtils.createCheckbox(uiGroup,
+                "Show presentation switch (Grid/Plain text/Record buttons on the left)",
+                "Re-enables the vertical column with Grid/Plain text/Record buttons on the left edge of the result set. " +
+                    "Record mode is still reachable via TAB even when this is off.",
+                false, 1);
+            showPanelSwitch = UIUtils.createCheckbox(uiGroup,
+                "Show panel switch (Value/References/etc. buttons on the right)",
+                "Re-enables the vertical column with panel toggle buttons on the right edge of the result set.",
+                false, 1);
         }
 
         return composite;
@@ -295,6 +308,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
             newRowsAfter.setSelection(store.getBoolean(ResultSetPreferences.RS_EDIT_NEW_ROWS_AFTER));
             refreshAfterUpdate.setSelection(store.getBoolean(ResultSetPreferences.RS_EDIT_REFRESH_AFTER_UPDATE));
             useNavigatorFilters.setSelection(store.getBoolean(ResultSetPreferences.RESULT_SET_USE_NAVIGATOR_FILTERS));
+            showPresentationSwitch.setSelection(store.getBoolean(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH));
+            showPanelSwitch.setSelection(store.getBoolean(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH));
 
             advUseFetchSize.setSelection(store.getBoolean(ModelPreferences.RESULT_SET_USE_FETCH_SIZE));
             ignoreColumnLabelCheck.setSelection(store.getBoolean(ModelPreferences.RESULT_SET_IGNORE_COLUMN_LABEL));
@@ -338,6 +353,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
             store.setValue(ResultSetPreferences.RS_EDIT_NEW_ROWS_AFTER, newRowsAfter.getSelection());
             store.setValue(ResultSetPreferences.RS_EDIT_REFRESH_AFTER_UPDATE, refreshAfterUpdate.getSelection());
             store.setValue(ResultSetPreferences.RESULT_SET_USE_NAVIGATOR_FILTERS, useNavigatorFilters.getSelection());
+            store.setValue(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH, showPresentationSwitch.getSelection());
+            store.setValue(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH, showPanelSwitch.getSelection());
 
             store.setValue(ModelPreferences.RESULT_SET_USE_FETCH_SIZE, advUseFetchSize.getSelection());
             store.setValue(ModelPreferences.RESULT_SET_IGNORE_COLUMN_LABEL, ignoreColumnLabelCheck.getSelection());
@@ -373,6 +390,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
         store.setToDefault(ResultSetPreferences.RS_EDIT_NEW_ROWS_AFTER);
         store.setToDefault(ResultSetPreferences.RS_EDIT_REFRESH_AFTER_UPDATE);
         store.setToDefault(ResultSetPreferences.RESULT_SET_USE_NAVIGATOR_FILTERS);
+        store.setToDefault(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH);
+        store.setToDefault(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH);
 
         store.setToDefault(ModelPreferences.RESULT_SET_USE_FETCH_SIZE);
         store.setToDefault(ModelPreferences.RESULT_SET_IGNORE_COLUMN_LABEL);
@@ -401,6 +420,8 @@ public class PrefPageResultSetMain extends TargetPrefPage {
         newRowsAfter.setSelection(store.getDefaultBoolean(ResultSetPreferences.RS_EDIT_NEW_ROWS_AFTER));
         refreshAfterUpdate.setSelection(store.getDefaultBoolean(ResultSetPreferences.RS_EDIT_REFRESH_AFTER_UPDATE));
         useNavigatorFilters.setSelection(store.getDefaultBoolean(ResultSetPreferences.RESULT_SET_USE_NAVIGATOR_FILTERS));
+        showPresentationSwitch.setSelection(store.getDefaultBoolean(ResultSetPreferences.RESULT_SET_SHOW_PRESENTATION_SWITCH));
+        showPanelSwitch.setSelection(store.getDefaultBoolean(ResultSetPreferences.RESULT_SET_SHOW_PANEL_SWITCH));
         if (confirmDataSave != null) {
             confirmDataSave.setSelection(store.getDefaultBoolean(ResultSetPreferences.RESULT_SET_CONFIRM_BEFORE_SAVE));
         }

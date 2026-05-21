@@ -84,6 +84,12 @@ public final class ResultSetPreferences {
     public static final String RESULT_SET_STRING_USE_CONTENT_EDITOR = "resultset.string.use.content.editor"; //$NON-NLS-1$
     public static final String RESULT_SET_USE_NAVIGATOR_FILTERS = "resultset.filter.use.navigator"; //$NON-NLS-1$
 
+    // Visibility of the vertical side toolbars (presentation switch on left, panel switch on right).
+    // Hidden by default for a cleaner Navicat-like layout; record-mode is still reachable via TAB
+    // (org.jkiss.dbeaver.core.resultset.toggleMode), and panels via the consolidated bottom toolbar.
+    public static final String RESULT_SET_SHOW_PRESENTATION_SWITCH = "resultset.show.presentationSwitch"; //$NON-NLS-1$
+    public static final String RESULT_SET_SHOW_PANEL_SWITCH = "resultset.show.panelSwitch"; //$NON-NLS-1$
+
     public static final String RESULT_SET_CONFIRM_BEFORE_SAVE = "resultset.confirm.beforeSave"; //$NON-NLS-1$
     public static final String RESULT_SET_SHOW_ERRORS_IN_DIALOG = "resultset.show.errorDialog"; //$NON-NLS-1$
     public static final String RESULT_SET_MARK_CELL_VALUE_OCCURRENCES = "resultset.mark.cell.value.occurrences"; //$NON-NLS-1$
