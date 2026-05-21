@@ -45,10 +45,10 @@
 
     <splash location="org.jkiss.dbeaver.ui.app.standalone"/>
 
-    <launcher name="dbeaver">
-        <macosx icon="/../community/icons/dbeaver.icns"/>
+    <launcher name="navieaver">
+        <macosx icon="/../community/icons/navieaver.icns"/>
         <win useIco="true">
-            <ico path="/../community/icons/dbeaver.ico"/>
+            <ico path="/../community/icons/navieaver.ico"/>
         </win>
     </launcher>
 

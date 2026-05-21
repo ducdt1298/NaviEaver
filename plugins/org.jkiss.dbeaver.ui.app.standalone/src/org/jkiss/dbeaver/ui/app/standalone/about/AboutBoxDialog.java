@@ -185,7 +185,7 @@ public class AboutBoxDialog extends InformationDialog
         {
             Image aboutImage = AbstractUIPlugin.imageDescriptorFromPlugin(
                 Platform.getProduct().getDefiningBundle().getSymbolicName(),
-            "icons/dbeaver_about.png").createImage();
+            "icons/navieaver_about.png").createImage();
             parent.addDisposeListener(e -> aboutImage.dispose());
 
             final Image image = splashImage != null ? splashImage : aboutImage;

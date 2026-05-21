@@ -59,3 +59,24 @@ CTabFolder {
     swt-tab-outline: '#org-eclipse-ui-workbench-INACTIVE_TAB_OUTLINE_COLOR';
 }
 
+/* ############################# NaviEaver Navicat-tone palette ############################# */
+/* Soft cool-gray surfaces + teal accent so the whole workbench matches the data-tab restyle. */
+
+.MTrimBar, .TrimStack, ToolBar {
+    background-color: #fafbfc;
+}
+
+Tree, Table {
+    swt-selection-background-color: #e6f0f7;
+    swt-selection-foreground-color: #1f2733;
+    swt-hot-background-color: #eef6f9;
+}
+
+#org-eclipse-ui-StatusLine {
+    background-color: #f4f5f7;
+    color: #4a5260;
+}
+
+Section, .View Section {
+    border-color: #d7dade;
+}

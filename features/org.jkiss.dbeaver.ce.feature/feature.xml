@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feature
         id="org.jkiss.dbeaver.ce.feature"
-        label="DBeaver Community Edition"
+        label="NaviEaver Community Edition (Powered by DBeaver)"
         version="26.1.0.qualifier"
         provider-name="DBeaver Corp"
         plugin="org.jkiss.dbeaver.ui.app.standalone">
 
-    <description>DBeaver - Universal Database Manager</description>
+    <description>NaviEaver — Powered by DBeaver. Build by ducdt1298.</description>
 
     <copyright>DBeaver Corp and others</copyright>
 

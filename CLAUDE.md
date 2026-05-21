@@ -18,6 +18,45 @@ The build is **Maven (Tycho)**, not plain `mvn`. It requires sibling repositorie
 
 To build a subset, invoke the wrapper directly against a specific module pom (e.g. `dbeaver-common/mvnw -pl :org.jkiss.dbeaver.model -am`). Do not run `mvn` from this repo's root — Tycho needs the aggregate.
 
+### Local Windows build (this workspace)
+
+Tycho needs a JDK (not just a JRE) — it invokes `javac` directly. The bundled DBeaver JRE under `C:\Users\duc01\AppData\Local\DBeaver\jre` is JRE-only and fails the build with `No compiler is provided in this environment`.
+
+A portable Temurin JDK 21 is set up at `C:\Users\duc01\.jdk-build-temp\jdk-21.0.11+10` (download zip from `https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse`, extract there). Build from a normal cmd shell:
+
+```cmd
+set "JAVA_HOME=C:\Users\duc01\.jdk-build-temp\jdk-21.0.11+10"
+set "PATH=%JAVA_HOME%\bin;%PATH%"
+tools\build.cmd
+```
+
+The shell script invokes `dbeaver-common\mvnw.cmd clean package -Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce -T 1C -f product\aggregate`. The `appstore` profile that the upstream `tools/build.cmd` enables doesn't exist in this branch — running the wrapper directly with only the two `product-*` profiles is what actually works locally and is what subsequent builds in this repo have used.
+
+Tycho is incremental for unchanged bundles only across module-level cache; `clean package` from a cold state takes ~15–30 min on first run (P2 + Maven dependency downloads), and ~2 min for warm rebuilds of a single bundle group.
+
+Build logs land in `C:\Users\duc01\Desktop\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
+
+### Built artefact + JRE copy
+
+The launcher artefact lands at:
+
+```
+product\community\target\products\org.jkiss.dbeaver.core.product\win32\win32\x86_64\<launcherFolder>\<launcherFolder>.exe
+```
+
+`<launcherFolder>` matches the `appName` property in [plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml) — on this branch it is `navieaver` (the NaviEaver rebrand).
+
+The launcher needs a JRE next to itself. Tycho doesn't bundle one — the assistant copies it from the installed DBeaver:
+
+```powershell
+$src = 'C:\Users\duc01\AppData\Local\DBeaver\jre'
+$dst = 'C:\Users\duc01\Desktop\dbeaver\product\community\target\products\org.jkiss.dbeaver.core.product\win32\win32\x86_64\navieaver\jre'
+if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
+Copy-Item -Path $src -Destination $dst -Recurse
+```
+
+The launcher executable is `navieaver\navieaver.exe`. Running it without `navieaver\jre\bin\javaw.exe` present gives the dialog *"A Java Runtime Environment (JRE) or Java Development Kit (JDK) must be available in order to run DBeaver."* and exits. Re-copy the JRE after every `clean package` since `product/community/target` is wiped each build.
+
 ## Tests
 
 Tests live in the top-level [test/](test/) directory as Tycho `eclipse-test-plugin` modules (one per database extension or core area) and are wired into the `desktop` profile of the root pom. They run via `tycho-surefire-plugin` in headless mode using the `org.jkiss.dbeaver.headless.application` / `org.jkiss.dbeaver.headless.product` (see [test/pom.xml](test/pom.xml)). Surefire picks up `**/*Test.java`.

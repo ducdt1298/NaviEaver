@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?pde version="3.5"?>
 
-<product name="DBeaver" uid="org.jkiss.dbeaver.core.product" id="org.jkiss.dbeaver.ui.app.standalone.product"
+<product name="NaviEaver" uid="org.jkiss.dbeaver.core.product" id="org.jkiss.dbeaver.ui.app.standalone.product"
     application="org.jkiss.dbeaver.ui.app.standalone.standalone" version="26.1.0.qualifier" useFeatures="true"
     includeLaunchers="true">
 
@@ -48,12 +48,12 @@
 
     <splash location="org.jkiss.dbeaver.ui.app.standalone"/>
 
-    <launcher name="dbeaver">
-        <linux icon="/icons/dbeaver.xpm"/>
-        <macosx icon="/icons/dbeaver.icns"/>
+    <launcher name="navieaver">
+        <linux icon="/icons/navieaver.xpm"/>
+        <macosx icon="/icons/navieaver.icns"/>
         <solaris/>
         <win useIco="true">
-            <ico path="icons/dbeaver.ico"/>
+            <ico path="icons/navieaver.ico"/>
         </win>
     </launcher>
 
@@ -63,7 +63,8 @@
     <license>
         <url>https://dbeaver.io/about/</url>
         <text>
-            DBeaver - Universal Database Manager
+            NaviEaver — Powered by DBeaver
+            Author: ducdt1298.  Based on DBeaver Community Edition.
             Copyright (C) 2010-2026 DBeaver Corp and others
 
             Licensed under the Apache License, Version 2.0 (the "License");

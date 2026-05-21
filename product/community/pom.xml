@@ -24,13 +24,13 @@
                     <products>
                         <product>
                             <id>org.jkiss.dbeaver.core.product</id>
-                            <archiveFileName>dbeaver-ce-${dbeaver-version}</archiveFileName>
+                            <archiveFileName>navieaver-ce-${dbeaver-version}</archiveFileName>
                             <rootFolders>
                                 <!-- for MacOSX, make sure you use a folder ending with .app , see bug 463670 -->
-                                <macosx>DBeaver.app</macosx>
-                                <win32>dbeaver</win32>
-                                <linux>dbeaver</linux>
-                                <solaris>dbeaver</solaris>
+                                <macosx>NaviEaver.app</macosx>
+                                <win32>navieaver</win32>
+                                <linux>navieaver</linux>
+                                <solaris>navieaver</solaris>
                             </rootFolders>
                         </product>
                     </products>
