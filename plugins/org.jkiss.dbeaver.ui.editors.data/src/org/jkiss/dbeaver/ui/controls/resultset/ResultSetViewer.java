@@ -2009,53 +2009,40 @@ public class ResultSetViewer extends Viewer
         }
         final IMenuService menuService = getSite().getService(IMenuService.class);
 
-        if (supportsDecoratorFeature(IResultSetDecorator.FEATURE_EDIT) &&
-            !ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EDIT)
-        ) {
-            ToolBarManager editToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            menuService.populateContributionManager(editToolBarManager, TOOLBAR_EDIT_CONTRIBUTION_ID);
-            ToolBar editorToolBar = editToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(editorToolBar);
-            toolbarList.add(editToolBarManager);
-        }
+        // Single consolidated record-navigator toolbar (Navicat-style).
+        // Previously the status bar hosted up to five separate ToolBars (edit, nav, empty config,
+        // export+presentations, settings) which made the bottom of the result set visually noisy.
+        // We now build one ToolBarManager with the same contribution IDs, separated by Separators,
+        // so platform contributions still flow into their original slots.
         {
-            ToolBarManager navToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            menuService.populateContributionManager(navToolBarManager, TOOLBAR_NAVIGATION_CONTRIBUTION_ID);
-            ToolBar navToolBar = navToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(navToolBar);
-            toolbarList.add(navToolBarManager);
-        }
-        {
-            ToolBarManager configToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            ToolBar configToolBar = configToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(configToolBar);
-            toolbarList.add(configToolBarManager);
-        }
+            ToolBarManager mainToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
 
-        {
-            ToolBarManager addToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            if (!ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EXPORT)) {
-                menuService.populateContributionManager(addToolBarManager, TOOLBAR_EXPORT_CONTRIBUTION_ID);
+            if (supportsDecoratorFeature(IResultSetDecorator.FEATURE_EDIT) &&
+                !ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EDIT)
+            ) {
+                menuService.populateContributionManager(mainToolBarManager, TOOLBAR_EDIT_CONTRIBUTION_ID);
+                mainToolBarManager.add(new Separator());
             }
 
-            addToolBarManager.add(new GroupMarker(TOOLBAR_GROUP_PRESENTATIONS));
-            addToolBarManager.add(new Separator(TOOLBAR_GROUP_ADDITIONS));
+            menuService.populateContributionManager(mainToolBarManager, TOOLBAR_NAVIGATION_CONTRIBUTION_ID);
+            mainToolBarManager.add(new Separator());
 
-            menuService.populateContributionManager(addToolBarManager, TOOLBAR_CONTRIBUTION_ID);
-            ToolBar addToolBar = addToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(addToolBar);
-            toolbarList.add(addToolBarManager);
-        }
+            if (!ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EXPORT)) {
+                menuService.populateContributionManager(mainToolBarManager, TOOLBAR_EXPORT_CONTRIBUTION_ID);
+            }
 
-        {
-            // Config toolbar
-            ToolBarManager configToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            configToolBarManager.add(new ToolbarSeparatorContribution(true));
-            configToolBarManager.add(new ConfigAction());
-            configToolBarManager.update(true);
-            ToolBar configToolBar = configToolBarManager.createControl(statusBar);
-            CSSUtils.markConnectionTypeColor(configToolBar);
-            toolbarList.add(configToolBarManager);
+            mainToolBarManager.add(new GroupMarker(TOOLBAR_GROUP_PRESENTATIONS));
+            mainToolBarManager.add(new Separator(TOOLBAR_GROUP_ADDITIONS));
+
+            menuService.populateContributionManager(mainToolBarManager, TOOLBAR_CONTRIBUTION_ID);
+
+            mainToolBarManager.add(new ToolbarSeparatorContribution(true));
+            mainToolBarManager.add(new ConfigAction());
+            mainToolBarManager.update(true);
+
+            ToolBar mainToolBar = mainToolBarManager.createControl(statusBar);
+            CSSUtils.markConnectionTypeColor(mainToolBar);
+            toolbarList.add(mainToolBarManager);
         }
         {
             final int fontHeight = UIUtils.getFontHeight(statusBar);
