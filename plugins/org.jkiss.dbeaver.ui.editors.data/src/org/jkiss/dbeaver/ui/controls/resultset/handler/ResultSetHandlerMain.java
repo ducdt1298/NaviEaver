@@ -228,48 +228,34 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
                 break;
             }
             case IResultSetCommands.CMD_ROW_DELETE:
-            case IWorkbenchCommandConstants.EDIT_DELETE:
-                // Execute in async mode. Otherwise if user holds DEL button pressed then all keyboard
-                // events are processed in sync mode and first pain event after all keyboard events.
-                // Bad UIX.
+                // Explicit row-delete command (toolbar / Alt+Delete) — always deletes rows.
+                // Execute in async mode. Otherwise if user holds the key pressed all keyboard
+                // events are processed in sync mode and first paint event after all keyboard events.
                 UIUtils.asyncExec(rsv::deleteSelectedRows);
                 break;
+            case IWorkbenchCommandConstants.EDIT_DELETE: {
+                // Navicat-style: plain DEL is context-aware.
+                // - When selection covers ENTIRE row(s) (every visible attribute selected) → delete rows.
+                // - Otherwise (cell or partial selection) → set the selected cells to NULL.
+                IResultSetSelection selection = rsv.getSelection();
+                if (selection.isEmpty()) {
+                    break;
+                }
+                int visibleAttrs = rsv.getModel().getVisibleAttributeCount();
+                boolean isWholeRowSelection = !selection.getSelectedRows().isEmpty()
+                    && visibleAttrs > 0
+                    && selection.getSelectedAttributes().size() >= visibleAttrs;
+                if (isWholeRowSelection) {
+                    UIUtils.asyncExec(rsv::deleteSelectedRows);
+                } else {
+                    applyCellAction(rsv, selection, IResultSetCommands.CMD_CELL_SET_NULL);
+                }
+                break;
+            }
             case IResultSetCommands.CMD_CELL_SET_NULL:
             case IResultSetCommands.CMD_CELL_SET_DEFAULT:
             case IResultSetCommands.CMD_CELL_RESET: {
-                IResultSetSelection selection = rsv.getSelection();
-                for (Object cell : selection.toArray()) {
-                    DBDAttributeBinding attr = selection.getElementAttribute(cell);
-                    ResultSetRow row = selection.getElementRow(cell);
-                    if (row != null && attr != null && !DBExecUtils.isAttributeReadOnly(attr)) {
-                        ResultSetValueController valueController = new ResultSetValueController(
-                            rsv,
-                            new ResultSetCellLocation(
-                                attr,
-                                row,
-                                selection.getElementRowIndexes(cell),
-                                selection.getElementValuePath(cell)
-                            ),
-                            IValueController.EditType.NONE,
-                            null);
-                        if (actionId.equals(IResultSetCommands.CMD_CELL_SET_NULL)) {
-                            valueController.updateValue(
-                                BaseValueManager.makeNullValue(valueController), false);
-                        } else if (actionId.equals(IResultSetCommands.CMD_CELL_SET_DEFAULT)) {
-                            DBDValueHandler valueHandler = valueController.getValueHandler();
-                            if (valueHandler instanceof DBDValueDefaultGenerator vdg && rsv.getExecutionContext() != null) {
-                                try (DBCSession session = rsv.getExecutionContext().openSession(new VoidProgressMonitor(), DBCExecutionPurpose.UTIL, "Generate default value")) {
-                                    Object defValue = vdg.generateDefaultValue(session, valueController.getValueType());
-                                    valueController.updateValue(defValue, false);
-                                }
-                            }
-                        } else {
-                            rsv.resetCellValue(attr, row, selection.getElementRowIndexes(cell));
-                        }
-                    }
-                }
-                rsv.redrawData(false, false);
-                rsv.updatePanelsContent(false);
+                applyCellAction(rsv, rsv.getSelection(), actionId);
                 break;
             }
             case IResultSetCommands.CMD_APPLY_CHANGES:
@@ -593,6 +579,50 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
             }
         }
         return null;
+    }
+
+    /**
+     * Apply CMD_CELL_SET_NULL / CMD_CELL_SET_DEFAULT / CMD_CELL_RESET to every cell in the selection.
+     * Extracted from the original inline implementation so plain DEL (EDIT_DELETE) can reuse it
+     * when the selection is not a whole row.
+     */
+    private static void applyCellAction(
+        @NotNull ResultSetViewer rsv,
+        @NotNull IResultSetSelection selection,
+        @NotNull String actionId
+    ) {
+        for (Object cell : selection.toArray()) {
+            DBDAttributeBinding attr = selection.getElementAttribute(cell);
+            ResultSetRow row = selection.getElementRow(cell);
+            if (row != null && attr != null && !DBExecUtils.isAttributeReadOnly(attr)) {
+                ResultSetValueController valueController = new ResultSetValueController(
+                    rsv,
+                    new ResultSetCellLocation(
+                        attr,
+                        row,
+                        selection.getElementRowIndexes(cell),
+                        selection.getElementValuePath(cell)
+                    ),
+                    IValueController.EditType.NONE,
+                    null);
+                if (actionId.equals(IResultSetCommands.CMD_CELL_SET_NULL)) {
+                    valueController.updateValue(
+                        BaseValueManager.makeNullValue(valueController), false);
+                } else if (actionId.equals(IResultSetCommands.CMD_CELL_SET_DEFAULT)) {
+                    DBDValueHandler valueHandler = valueController.getValueHandler();
+                    if (valueHandler instanceof DBDValueDefaultGenerator vdg && rsv.getExecutionContext() != null) {
+                        try (DBCSession session = rsv.getExecutionContext().openSession(new VoidProgressMonitor(), DBCExecutionPurpose.UTIL, "Generate default value")) {
+                            Object defValue = vdg.generateDefaultValue(session, valueController.getValueType());
+                            valueController.updateValue(defValue, false);
+                        }
+                    }
+                } else {
+                    rsv.resetCellValue(attr, row, selection.getElementRowIndexes(cell));
+                }
+            }
+        }
+        rsv.redrawData(false, false);
+        rsv.updatePanelsContent(false);
     }
 
     private ResultSetSaveSettings showPreviewScript(ResultSetViewer rsv, ResultSetSaveReport saveReport) {
