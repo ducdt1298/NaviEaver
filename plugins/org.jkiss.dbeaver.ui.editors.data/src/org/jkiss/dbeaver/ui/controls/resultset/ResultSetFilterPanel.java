@@ -346,6 +346,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             row.reset();
             return;
         }
+        if (selectedRow == row) {
+            // Stale-reference guard — without this, the next selectRow() call would
+            // hit applyBackground on the disposed row's widgets and NPE.
+            selectedRow = null;
+        }
         conditionRows.remove(row);
         row.dispose();
         rebuildRowsLayout();
@@ -811,6 +816,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         if (sortRows.size() <= 1) {
             row.reset();
             return;
+        }
+        if (selectedSortRow == row) {
+            // Stale-reference guard — same fix as removeConditionRow.
+            selectedSortRow = null;
         }
         sortRows.remove(row);
         row.dispose();

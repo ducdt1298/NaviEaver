@@ -1427,12 +1427,27 @@ public class SQLEditor extends SQLEditorBase implements
      * Safe to call from the UI thread at any time — guarded by {@link #topSelectorsUpdating}
      * so the selection listeners don't fire during programmatic updates.
      */
+    /**
+     * Generation token to drop the results of stale catalog/schema lookup jobs.
+     * Each {@link #refreshTopToolbarSelectors} call bumps it; the async result is
+     * applied only if its captured generation still equals the current one.
+     */
+    private volatile long topSelectorsGen;
+
     private void refreshTopToolbarSelectors() {
         if (topConnectionCombo == null || topConnectionCombo.isDisposed()) return;
+        final long gen = ++topSelectorsGen;
+
+        // ----- Phase A (UI thread, in-memory only) -----
+        DBPDataSourceContainer current;
+        DBCExecutionContext ctx;
+        final org.jkiss.dbeaver.model.struct.DBSObjectContainer root;
+        final org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults<?, ?> defaults;
+        final boolean supportsCatalog;
+        final boolean supportsSchema;
         topSelectorsUpdating = true;
         try {
-            // ----- Connection list (all enabled data sources in the editor's project) -----
-            DBPDataSourceContainer current = getDataSourceContainer();
+            current = getDataSourceContainer();
             DBPProject project = current != null ? current.getProject() : getProject();
             topConnectionCombo.removeAll();
             int selectedConn = -1;
@@ -1449,79 +1464,96 @@ public class SQLEditor extends SQLEditorBase implements
             }
             if (selectedConn >= 0) topConnectionCombo.select(selectedConn);
 
-            // ----- Catalog + Schema (depend on the active context) -----
-            DBCExecutionContext ctx = getExecutionContext();
+            ctx = getExecutionContext();
             DBPDataSource ds = ctx != null ? ctx.getDataSource() : null;
-            org.jkiss.dbeaver.model.struct.DBSObjectContainer root =
-                ds != null ? DBUtils.getAdapter(org.jkiss.dbeaver.model.struct.DBSObjectContainer.class, ds) : null;
-            org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults<?,?> defaults =
-                ctx != null ? ctx.getContextDefaults() : null;
-
-            boolean supportsCatalog = defaults != null && defaults.supportsCatalogChange();
-            boolean supportsSchema = defaults != null && defaults.supportsSchemaChange();
+            root = ds != null ? DBUtils.getAdapter(org.jkiss.dbeaver.model.struct.DBSObjectContainer.class, ds) : null;
+            defaults = ctx != null ? ctx.getContextDefaults() : null;
+            supportsCatalog = defaults != null && defaults.supportsCatalogChange();
+            supportsSchema = defaults != null && defaults.supportsSchemaChange();
 
             topCatalogCombo.removeAll();
             topSchemaCombo.removeAll();
-
-            if (supportsCatalog && root != null) {
-                org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults.getDefaultCatalog();
-                try {
-                    java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
-                        root.getChildren(new org.jkiss.dbeaver.model.runtime.VoidProgressMonitor());
-                    if (children != null) {
-                        int sel = -1, i = 0;
-                        for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
-                            if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSCatalog) {
-                                topCatalogCombo.add(child.getName());
-                                if (defCatalog != null && defCatalog.getName().equals(child.getName())) sel = i;
-                                i++;
-                            }
-                        }
-                        if (sel >= 0) topCatalogCombo.select(sel);
-                    }
-                } catch (DBException e) {
-                    log.debug("Catalog list load failed", e);
-                }
-            }
-
-            if (supportsSchema && defaults != null) {
-                // Schema children live under either the default catalog (if catalogs exist)
-                // or directly under the root.
-                org.jkiss.dbeaver.model.struct.DBSObject defSchema = defaults.getDefaultSchema();
-                org.jkiss.dbeaver.model.struct.DBSObjectContainer schemaContainer = null;
-                org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults.getDefaultCatalog();
-                if (defCatalog instanceof org.jkiss.dbeaver.model.struct.DBSObjectContainer) {
-                    schemaContainer = (org.jkiss.dbeaver.model.struct.DBSObjectContainer) defCatalog;
-                } else if (root != null) {
-                    schemaContainer = root;
-                }
-                if (schemaContainer != null) {
-                    try {
-                        java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
-                            schemaContainer.getChildren(new org.jkiss.dbeaver.model.runtime.VoidProgressMonitor());
-                        if (children != null) {
-                            int sel = -1, i = 0;
-                            for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
-                                if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSSchema) {
-                                    topSchemaCombo.add(child.getName());
-                                    if (defSchema != null && defSchema.getName().equals(child.getName())) sel = i;
-                                    i++;
-                                }
-                            }
-                            if (sel >= 0) topSchemaCombo.select(sel);
-                        }
-                    } catch (DBException e) {
-                        log.debug("Schema list load failed", e);
-                    }
-                }
-            }
-
-            // Hide combos for unsupported levels.
             ((GridData) topCatalogCombo.getLayoutData()).exclude = !supportsCatalog;
             topCatalogCombo.setVisible(supportsCatalog);
             ((GridData) topSchemaCombo.getLayoutData()).exclude = !supportsSchema;
             topSchemaCombo.setVisible(supportsSchema);
             topToolbar.layout(true, true);
+        } finally {
+            topSelectorsUpdating = false;
+        }
+
+        if (!(supportsCatalog || supportsSchema) || root == null || defaults == null) {
+            return;
+        }
+
+        // ----- Phase B (background): walk DBSObjectContainer children off the UI thread.
+        // This used to run inline and could freeze the UI for seconds on a cold cache.
+        final String defCatalogName = defaults.getDefaultCatalog() != null ? defaults.getDefaultCatalog().getName() : null;
+        final String defSchemaName = defaults.getDefaultSchema() != null ? defaults.getDefaultSchema().getName() : null;
+        new AbstractJob("Load catalog/schema list") {
+            @Override
+            protected IStatus run(DBRProgressMonitor monitor) {
+                final java.util.List<String> catalogs = new java.util.ArrayList<>();
+                final java.util.List<String> schemas = new java.util.ArrayList<>();
+                try {
+                    if (supportsCatalog) {
+                        java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
+                            root.getChildren(monitor);
+                        if (children != null) {
+                            for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
+                                if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSCatalog) {
+                                    catalogs.add(child.getName());
+                                }
+                            }
+                        }
+                    }
+                    if (supportsSchema) {
+                        org.jkiss.dbeaver.model.struct.DBSObject defCatalog = defaults.getDefaultCatalog();
+                        org.jkiss.dbeaver.model.struct.DBSObjectContainer schemaContainer =
+                            defCatalog instanceof org.jkiss.dbeaver.model.struct.DBSObjectContainer
+                                ? (org.jkiss.dbeaver.model.struct.DBSObjectContainer) defCatalog
+                                : root;
+                        java.util.Collection<? extends org.jkiss.dbeaver.model.struct.DBSObject> children =
+                            schemaContainer.getChildren(monitor);
+                        if (children != null) {
+                            for (org.jkiss.dbeaver.model.struct.DBSObject child : children) {
+                                if (child instanceof org.jkiss.dbeaver.model.struct.rdb.DBSSchema) {
+                                    schemas.add(child.getName());
+                                }
+                            }
+                        }
+                    }
+                } catch (DBException e) {
+                    log.debug("Catalog/schema list load failed", e);
+                }
+                // ----- Phase C (UI thread): apply results unless a newer refresh has superseded us.
+                UIUtils.asyncExec(() -> applyCatalogSchemaResults(gen, catalogs, defCatalogName, schemas, defSchemaName));
+                return Status.OK_STATUS;
+            }
+        }.schedule();
+    }
+
+    private void applyCatalogSchemaResults(long gen, java.util.List<String> catalogs, String defCatalogName,
+                                           java.util.List<String> schemas, String defSchemaName) {
+        if (gen != topSelectorsGen) return;
+        if (topCatalogCombo == null || topCatalogCombo.isDisposed()) return;
+        topSelectorsUpdating = true;
+        try {
+            topCatalogCombo.removeAll();
+            int sel = -1;
+            for (int i = 0; i < catalogs.size(); i++) {
+                topCatalogCombo.add(catalogs.get(i));
+                if (defCatalogName != null && defCatalogName.equals(catalogs.get(i))) sel = i;
+            }
+            if (sel >= 0) topCatalogCombo.select(sel);
+
+            topSchemaCombo.removeAll();
+            sel = -1;
+            for (int i = 0; i < schemas.size(); i++) {
+                topSchemaCombo.add(schemas.get(i));
+                if (defSchemaName != null && defSchemaName.equals(schemas.get(i))) sel = i;
+            }
+            if (sel >= 0) topSchemaCombo.select(sel);
         } finally {
             topSelectorsUpdating = false;
         }
