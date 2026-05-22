@@ -21,8 +21,10 @@ import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.fieldassist.IContentProposal;
 import org.eclipse.jface.fieldassist.IContentProposalProvider;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.events.SelectionListener;
+import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.*;
@@ -113,6 +115,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     // INSIDE this fixed-width box (children get squeezed slightly for deeply nested rows).
     private static final int CONTENT_WIDTH_PX = 540;
 
+    // Default fixed height of the conditions area when the user toggles Filter on.
+    // The area scrolls vertically when content exceeds this height; the user can also drag
+    // the Sash at the bottom of the panel to grow / shrink it (down to the MIN below).
+    private static final int DEFAULT_FILTER_HEIGHT_PX = 200;
+    private static final int MIN_FILTER_HEIGHT_PX = 80;
+
     /**
      * A row in the condition list is one of three kinds. GROUP_OPEN / GROUP_CLOSE render
      * a `(` / `)` marker with no column/op/value widgets — they exist purely to bracket the
@@ -128,8 +136,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final ToolBar headerToolbar;
 
     private final Composite conditionsArea;
+    private final ScrolledComposite rowsScroll;
     private final Composite rowsHost;
     private final Composite footerRow;
+    private final Sash resizeSash;
     private final Button applyBtn;
     private final Button moveUpBtn;
     private final Button moveDownBtn;
@@ -200,10 +210,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         sortToggle.addSelectionListener(SelectionListener.widgetSelectedAdapter(
             e -> setSortVisible(sortToggle.getSelection())));
 
-        // Conditions area — hidden by default. Toggling the Filter button shows it.
+        // Conditions area — hidden by default. Toggling the Filter button shows it with a
+        // fixed initial height (the user can drag the Sash at the bottom to resize).
         conditionsArea = new Composite(this, SWT.NONE);
-        GridData condGd = new GridData(GridData.FILL_HORIZONTAL);
+        GridData condGd = new GridData(SWT.FILL, SWT.FILL, true, true);
         condGd.exclude = true;
+        condGd.heightHint = DEFAULT_FILTER_HEIGHT_PX;
         conditionsArea.setLayoutData(condGd);
         conditionsArea.setVisible(false);
         GridLayout condLayout = new GridLayout(1, false);
@@ -212,8 +224,19 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         condLayout.verticalSpacing = 2;
         conditionsArea.setLayout(condLayout);
 
-        rowsHost = new Composite(conditionsArea, SWT.NONE);
-        rowsHost.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+        // Wrap rows in a ScrolledComposite — vertical scroll when many rows, horizontal scroll
+        // when deeply nested groups push content beyond the viewport. White background for the
+        // scrollable panel (matches the DDL preview / Navicat look-and-feel).
+        org.eclipse.swt.graphics.Color white = getDisplay().getSystemColor(SWT.COLOR_WHITE);
+        rowsScroll = new ScrolledComposite(conditionsArea, SWT.H_SCROLL | SWT.V_SCROLL);
+        rowsScroll.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        rowsScroll.setExpandHorizontal(true);
+        rowsScroll.setExpandVertical(true);
+        rowsScroll.setBackground(white);
+
+        rowsHost = new Composite(rowsScroll, SWT.NONE);
+        rowsHost.setBackgroundMode(SWT.INHERIT_DEFAULT);
+        rowsHost.setBackground(white);
         // One column — each condition/marker row is hosted as a single Composite child
         // whose horizontalIndent encodes its group depth.
         GridLayout rowsLayout = new GridLayout(1, false);
@@ -222,6 +245,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         rowsLayout.verticalSpacing = 1;
         rowsLayout.horizontalSpacing = 0;
         rowsHost.setLayout(rowsLayout);
+        rowsScroll.setContent(rowsHost);
 
         // Footer — left-aligned cluster: [↑] [↓] [✓ Apply]
         // Reset has been removed: the per-row ✕ button + the "is null/not null" operators
@@ -344,6 +368,34 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         sortApplyBtn.setToolTipText("Apply the sort columns to the result set");
         sortApplyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applySort()));
 
+        // Drag-resize handle at the bottom of the panel — user can shrink/grow the filter area.
+        // Hidden by default (same as conditionsArea); toggled together with the filter visibility.
+        resizeSash = new Sash(this, SWT.HORIZONTAL);
+        GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
+        sashGd.heightHint = 5;
+        sashGd.exclude = true;
+        resizeSash.setLayoutData(sashGd);
+        resizeSash.setVisible(false);
+        resizeSash.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_SIZENS));
+        resizeSash.addListener(SWT.Selection, e -> {
+            int delta = e.y - resizeSash.getBounds().y;
+            if (delta == 0) {
+                return;
+            }
+            GridData cg = (GridData) conditionsArea.getLayoutData();
+            int newHeight = cg.heightHint + delta;
+            if (newHeight < MIN_FILTER_HEIGHT_PX) {
+                newHeight = MIN_FILTER_HEIGHT_PX;
+            }
+            if (newHeight != cg.heightHint) {
+                cg.heightHint = newHeight;
+                layout(true, true);
+                if (getParent() != null) {
+                    getParent().layout(true, true);
+                }
+            }
+        });
+
         // Always have at least one row so the user has somewhere to type.
         addConditionRow(null);
         addSortRow(null);
@@ -358,7 +410,17 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
         conditionsArea.setVisible(visible);
         filterToggle.setSelection(visible);
+        updateSashVisibility();
         getParent().getParent().layout(true, true);
+    }
+
+    private void updateSashVisibility() {
+        boolean show = conditionsVisible || sortVisible;
+        GridData sashGd = (GridData) resizeSash.getLayoutData();
+        if (sashGd.exclude == show) {
+            sashGd.exclude = !show;
+            resizeSash.setVisible(show);
+        }
     }
 
     private void moveSelected(int delta) {
@@ -513,6 +575,11 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             row.updateRoleVisibility(isLast, nextIsClose, canRemove);
         }
         rowsHost.layout(true, true);
+        // 3. Update the ScrolledComposite minSize so scrollbars appear when content overflows.
+        //    The viewport height is fixed by conditionsArea.heightHint (resizable via the Sash);
+        //    rowsScroll fills that vertically and scrolls when rows pile up beyond.
+        Point pref = rowsHost.computeSize(SWT.DEFAULT, SWT.DEFAULT);
+        rowsScroll.setMinSize(pref);
         getParent().getParent().layout(true, true);
     }
 
@@ -1169,6 +1236,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             // Seed sort rows from the current data filter so the panel reflects the live sort order.
             syncSortRowsFromFilter();
         }
+        updateSashVisibility();
         getParent().getParent().layout(true, true);
     }
 
