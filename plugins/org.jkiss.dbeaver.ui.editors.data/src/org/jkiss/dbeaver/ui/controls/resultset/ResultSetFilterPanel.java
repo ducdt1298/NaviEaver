@@ -234,11 +234,15 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         // Conditions area — hidden by default. Toggling the Filter button shows it with a
         // fixed initial height (the user can drag the Sash at the bottom to resize).
+        // grabExcessVerticalSpace=FALSE so the rendered height === heightHint exactly. With
+        // grab=true the area would silently swallow extra space, decoupling heightHint from
+        // actual height and breaking the Sash drag math (delta against heightHint would have
+        // no visible effect).
         org.eclipse.swt.graphics.Color whiteEarly = getDisplay().getSystemColor(SWT.COLOR_WHITE);
         conditionsArea = new Composite(this, SWT.NONE);
         conditionsArea.setBackgroundMode(SWT.INHERIT_FORCE);
         conditionsArea.setBackground(whiteEarly);
-        GridData condGd = new GridData(SWT.FILL, SWT.FILL, true, true);
+        GridData condGd = new GridData(SWT.FILL, SWT.FILL, true, false);
         condGd.exclude = true;
         condGd.heightHint = DEFAULT_FILTER_HEIGHT_PX;
         conditionsArea.setLayoutData(condGd);
@@ -413,27 +417,27 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // Visible divider color so the user can see + grab the sash.
         resizeSash.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
         resizeSash.addListener(SWT.Selection, e -> {
-            int delta = e.y - resizeSash.getBounds().y;
-            if (delta == 0) {
-                return;
-            }
-            GridData cg = (GridData) conditionsArea.getLayoutData();
-            int newHeight = cg.heightHint + delta;
+            // `e.y` is the proposed new sash TOP in `this` coords (parent of the sash).
+            // conditionsArea sits directly above the sash, so the desired conditionsArea height
+            // is simply `(proposed sash top) - (conditionsArea top)`. Computing from actual
+            // bounds (not from cached heightHint) is robust: even if heightHint and rendered
+            // size have drifted apart due to a previous layout pass, this snaps them back.
+            int condTop = conditionsArea.getBounds().y;
+            int newHeight = e.y - condTop;
             if (newHeight < MIN_FILTER_HEIGHT_PX) {
                 newHeight = MIN_FILTER_HEIGHT_PX;
             }
-            if (newHeight == cg.heightHint) {
+            GridData cg = (GridData) conditionsArea.getLayoutData();
+            if (cg.heightHint == newHeight) {
                 return;
             }
             cg.heightHint = newHeight;
-            // Cascade up to Shell — the filter panel's parent chain (ResultSetViewer.mainPanel
-            // and above) caps `this` to its preferred height; only a top-down relayout from
-            // Shell down actually applies the new preferred height.
-            // `layout(true)` without the FLUSH=true second arg keeps cached child sizes,
-            // avoiding the brief redraw glitch that can hide the sash mid-drag.
+            // FLUSH=true (second arg) invalidates the cached preferred size in every parent up
+            // the chain — mainPanel's GridLayout would otherwise reuse its cached preferred for
+            // the wrapper `composite` and ignore our new heightHint.
             Shell shell = getShell();
             if (shell != null && !shell.isDisposed()) {
-                shell.layout(true);
+                shell.layout(true, true);
             }
         });
 

@@ -2064,7 +2064,6 @@ public class ResultSetViewer extends Viewer
 
             menuService.populateContributionManager(mainToolBarManager, TOOLBAR_CONTRIBUTION_ID);
 
-            mainToolBarManager.add(new ToolbarSeparatorContribution(true));
             mainToolBarManager.add(new ConfigAction());
             mainToolBarManager.update(true);
 
