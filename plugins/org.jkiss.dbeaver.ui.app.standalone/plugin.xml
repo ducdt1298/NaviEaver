@@ -291,37 +291,9 @@
             <command commandId="org.eclipse.ui.file.exit"/>
         </menuContribution>
 
-        <!-- Navigation menu -->
-
-        <menuContribution allPopups="false" locationURI="menu:org.eclipse.ui.main.menu?after=additions">
-          <menu id="navigate" label="%menu.navigate">
-            <command commandId="org.eclipse.ui.navigate.openResource"/>
-            <separator name="nav" visible="true"/>
-            <command commandId="org.eclipse.ui.navigate.backwardHistory"/>
-            <command commandId="org.eclipse.ui.navigate.forwardHistory"/>
-          </menu>
-        </menuContribution>
-
-        <!-- Window menu -->
-
-        <menuContribution allPopups="false" locationURI="menu:window?before=perspective">
-            <separator name="perspective" visible="true"/>
-            <command commandId="org.eclipse.ui.window.customizePerspective"/>
-            <command commandId="org.eclipse.ui.window.resetPerspective"/>
-            <separator name="tabs" visible="true"/>
-            <menu label="%command.org.jkiss.dbeaver.core.window.navigation.name">
-                <command commandId="org.eclipse.ui.navigate.nextTab"/>
-                <command commandId="org.eclipse.ui.navigate.previousTab"/>
-                <command commandId="org.eclipse.ui.navigate.nextSubTab"/>
-                <command commandId="org.eclipse.ui.navigate.previousSubTab"/>
-                <separator name="editors" visible="true"/>
-                <command commandId="org.eclipse.ui.window.nextEditor"/>
-                <command commandId="org.eclipse.ui.window.previousEditor"/>
-                <command commandId="org.eclipse.ui.window.switchToEditor"/>
-            </menu>
-            <separator name="settings" visible="true"/>
-            <command commandId="org.eclipse.ui.window.preferences"/>
-        </menuContribution>
+        <!-- NaviEaver simplification: Navigate menu (Open Resource / Back / Forward) removed —
+             not part of the core SQL/data workflow. Window menu and Search menu (both Eclipse
+             IDE built-ins) are removed at runtime in ApplicationWorkbenchWindowAdvisor. -->
 
         <!-- Help menu -->
 
@@ -333,18 +305,9 @@
             <separator name="misc_end" visible="true"/>
         </menuContribution>
 
-        <menuContribution allPopups="false" locationURI="menu:help?after=org.jkiss.dbeaver.core.util.clearHistory">
-            <separator name="commercial" visible="true"/>
-            <command commandId="org.jkiss.dbeaver.core.try.pro">
-                <visibleWhen checkEnabled="true">
-                    <test property="org.jkiss.dbeaver.ui.app.standalone.menu.configuration.isCommunity" value="true"/>
-                </visibleWhen>
-            </command>
-        </menuContribution>
-        <!-- Edit menu -->
-        <menuContribution allPopups="false" locationURI="menu:help?after=additions">
-            <command commandId="org.jkiss.dbeaver.ext.ui.tipoftheday.showPopup" label="%command.org.jkiss.dbeaver.ext.ui.tipoftheday.showPopup.name"/>
-        </menuContribution>
+        <!-- NaviEaver: "Try DBeaver PRO" promo and "Tip of the day" Help items removed — fork
+             targets a personal workflow, not the upstream marketing surface. -->
+
 
         <!-- Main toolbar -->
 
@@ -476,8 +439,8 @@
     </extension>
 
     <extension point="org.jkiss.dbeaver.workbenchHandler">
-        <workbenchWindowInitializer class="org.jkiss.dbeaver.ui.app.standalone.tipoftheday.TipOfTheDayInitializer" order="4"/>
-        <workbenchWindowInitializer class="org.jkiss.dbeaver.ui.app.standalone.update.WorkbenchInitializerUpdateCheck" order="5"/>
+        <!-- NaviEaver: TipOfTheDayInitializer + WorkbenchInitializerUpdateCheck removed — fork
+             targets a personal workflow and doesn't pull updates from upstream. -->
     </extension>
 
     <extension point="org.eclipse.core.runtime.preferences">

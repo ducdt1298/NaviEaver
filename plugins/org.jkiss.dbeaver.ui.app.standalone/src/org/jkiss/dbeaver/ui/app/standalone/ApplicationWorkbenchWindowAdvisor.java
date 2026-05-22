@@ -153,7 +153,8 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         // query-timing indicators in the result-set bottom bar; the system bar (ICT, en_US)
         // is redundant chrome.
         configurer.setShowStatusLine(false);
-        configurer.setShowPerspectiveBar(true);
+        // NaviEaver: only one perspective is used — drop the bottom-right perspective dropdown.
+        configurer.setShowPerspectiveBar(false);
         configurer.setShowProgressIndicator(true);
         configurer.configureEditorAreaDropListener(new EditorAreaDropAdapter());
 
@@ -341,6 +342,54 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         // en_US / perspective dropdown) keeps rendering. Walk the e4 model and force-hide
         // the bottom trim bar so the workspace gets back the vertical space.
         hideBottomTrim();
+
+        // Strip Eclipse-IDE menu/coolbar clusters that NaviEaver doesn't use (Window menu,
+        // Search menu, Save/Cut/Copy/Paste/Undo/Redo icon row). Shortcuts still work.
+        pruneWorkbenchChrome();
+    }
+
+    /**
+     * Remove Eclipse-IDE chrome that's not relevant to the database workflow:
+     * <ul>
+     *   <li>Top menu bar: drop {@code Window} and {@code Search} menus</li>
+     *   <li>Top coolbar: drop the file / edit / navigate / help icon clusters</li>
+     * </ul>
+     * Commands keep working via their keyboard shortcuts (Ctrl+S, Ctrl+Z etc.) — we only
+     * remove the visual surface, not the underlying handlers.
+     */
+    private void pruneWorkbenchChrome() {
+        try {
+            IWorkbenchWindow window = getWindowConfigurer().getWindow();
+            if (!(window instanceof org.eclipse.ui.internal.WorkbenchWindow wb)) return;
+
+            org.eclipse.jface.action.IMenuManager menuBar = wb.getMenuBarManager();
+            if (menuBar != null) {
+                for (String id : new String[]{
+                    "window",                    // Eclipse Window menu
+                    "org.eclipse.search.menu",   // Eclipse Search menu
+                }) {
+                    org.eclipse.jface.action.IContributionItem item = menuBar.find(id);
+                    if (item != null) menuBar.remove(item);
+                }
+                menuBar.update(true);
+            }
+
+            org.eclipse.jface.action.ICoolBarManager coolBar = wb.getCoolBarManager2();
+            if (coolBar != null) {
+                for (String id : new String[]{
+                    "org.eclipse.ui.workbench.file",
+                    "org.eclipse.ui.workbench.edit",
+                    "org.eclipse.ui.workbench.navigate",
+                    "org.eclipse.ui.workbench.help",
+                }) {
+                    org.eclipse.jface.action.IContributionItem item = coolBar.find(id);
+                    if (item != null) coolBar.remove(item);
+                }
+                coolBar.update(true);
+            }
+        } catch (Throwable e) {
+            log.debug("Could not prune workbench chrome: " + e.getMessage());
+        }
     }
 
     private static final String FILES_VIEW_ID = "org.jkiss.dbeaver.core.projectExplorer";
