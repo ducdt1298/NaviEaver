@@ -152,6 +152,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private org.eclipse.swt.graphics.Color valueColor;
     private org.eclipse.swt.graphics.Color placeholderColor;
     private org.eclipse.swt.graphics.Color disabledColor;
+    // Navicat-style `+` and `()+` glyph icons. Pixel-traced from a 200% Navicat screenshot;
+    // PNG sources at icons/filter/. Loaded once, shared across every ConditionRow.
+    @Nullable private org.eclipse.swt.graphics.Image addGlyphImage;
+    @Nullable private org.eclipse.swt.graphics.Image groupGlyphImage;
 
     // Right-click context menu shared by every condition row; contextRow tracks the row
     // the user right-clicked on so each MenuItem handler operates on the right target.
@@ -184,6 +188,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     @Nullable org.eclipse.swt.graphics.Color valueColor() { return valueColor; }
     @Nullable org.eclipse.swt.graphics.Color placeholderColor() { return placeholderColor; }
     @Nullable org.eclipse.swt.graphics.Color disabledColor() { return disabledColor; }
+    @Nullable org.eclipse.swt.graphics.Image addGlyphImage() { return addGlyphImage; }
+    @Nullable org.eclipse.swt.graphics.Image groupGlyphImage() { return groupGlyphImage; }
 
     /** Read-only view of the condition-rows list — used by {@link ConditionRow#applyGroupCascadeFromOpen} to walk between bracket pairs. */
     @NotNull List<ConditionRow> conditionRows() { return conditionRows; }
@@ -361,6 +367,23 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         valueColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(40, 40, 40));
         placeholderColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(160, 160, 160));
         disabledColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(170, 170, 170));
+        // Glyph icons. Looked up via the bundle URL — keeps the lookup independent of any
+        // class-loader resource quirks under p2/Tycho.
+        org.osgi.framework.Bundle ourBundle = org.osgi.framework.FrameworkUtil.getBundle(ResultSetFilterPanel.class);
+        if (ourBundle != null) {
+            java.net.URL addUrl = org.eclipse.core.runtime.FileLocator.find(
+                ourBundle, new org.eclipse.core.runtime.Path("icons/filter/filter-add.png"), null);
+            java.net.URL grpUrl = org.eclipse.core.runtime.FileLocator.find(
+                ourBundle, new org.eclipse.core.runtime.Path("icons/filter/filter-group-add.png"), null);
+            if (addUrl != null) {
+                try { addGlyphImage = org.eclipse.jface.resource.ImageDescriptor.createFromURL(addUrl).createImage(); }
+                catch (Exception ex) { log.debug("Could not load filter-add.png", ex); }
+            }
+            if (grpUrl != null) {
+                try { groupGlyphImage = org.eclipse.jface.resource.ImageDescriptor.createFromURL(grpUrl).createImage(); }
+                catch (Exception ex) { log.debug("Could not load filter-group-add.png", ex); }
+            }
+        }
         addDisposeListener(e -> {
             if (selectionBg != null && !selectionBg.isDisposed()) selectionBg.dispose();
             if (parenColor != null && !parenColor.isDisposed()) parenColor.dispose();
@@ -369,6 +392,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             if (valueColor != null && !valueColor.isDisposed()) valueColor.dispose();
             if (placeholderColor != null && !placeholderColor.isDisposed()) placeholderColor.dispose();
             if (disabledColor != null && !disabledColor.isDisposed()) disabledColor.dispose();
+            if (addGlyphImage != null && !addGlyphImage.isDisposed()) addGlyphImage.dispose();
+            if (groupGlyphImage != null && !groupGlyphImage.isDisposed()) groupGlyphImage.dispose();
         });
         defaultBg = null; // null = inherit container background
 

@@ -26,6 +26,7 @@ import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Canvas;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
@@ -40,8 +41,6 @@ import org.eclipse.ui.forms.widgets.Hyperlink;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
-import org.jkiss.dbeaver.ui.DBeaverIcons;
-import org.jkiss.dbeaver.ui.UIIcon;
 
 import java.util.List;
 
@@ -101,9 +100,11 @@ class ConditionRow {
     @NotNull String currentValue = "";
     @NotNull String currentConnector = ResultSetFilterPanel.CONNECTORS[0];
 
-    // Inline trailing buttons — null on GROUP_OPEN.
-    @Nullable final Button addBtn;
-    @Nullable final Button groupBtn;
+    // Inline trailing buttons — null on GROUP_OPEN. Custom-painted Canvas (NOT a SWT Button)
+    // so we can match Navicat's flat 1px-border + custom-glyph aesthetic exactly. OS Button
+    // chrome (hover, focus ring, raised border) doesn't match even with SWT.FLAT.
+    @Nullable final Canvas addBtn;
+    @Nullable final Canvas groupBtn;
 
     // Whether this row is wrapped in NOT(...) in the WHERE clause.
     boolean negated = false;
@@ -233,29 +234,16 @@ class ConditionRow {
             });
             installHoverUnderline(connectorLabel);
 
-            // 5. Inline trailing buttons — sit right after the content. SWT.FLAT removes the
-            //    raised L&F border so they look like the subtle Navicat icon buttons.
-            GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-            addGd.widthHint = 22;
-            addGd.heightHint = 22;
-            addBtn = new Button(rowComposite, SWT.PUSH | SWT.FLAT);
-            addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
-            addBtn.setBackground(white);
-            addBtn.setLayoutData(addGd);
-            addBtn.setToolTipText(kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE
-                ? "Add a condition after this group"
-                : "Add another condition");
-            addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> panel.addConditionRow(this)));
-
-            GridData groupGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-            groupGd.widthHint = 22;
-            groupGd.heightHint = 22;
-            groupBtn = new Button(rowComposite, SWT.PUSH | SWT.FLAT);
-            groupBtn.setImage(DBeaverIcons.getImage(UIIcon.GROUP_ADD));
-            groupBtn.setBackground(white);
-            groupBtn.setLayoutData(groupGd);
-            groupBtn.setToolTipText("Wrap this in a new (…) group");
-            groupBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> panel.wrapInGroup(this)));
+            // 5. Inline trailing buttons — Canvas that draws a pixel-perfect Navicat icon
+            //    (PNG sourced from a 200% screenshot, traced with alpha-correct rounded corners).
+            addBtn = createGlyphButton(rowComposite, panel.addGlyphImage(), white,
+                kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE
+                    ? "Add a condition after this group"
+                    : "Add another condition",
+                () -> panel.addConditionRow(this));
+            groupBtn = createGlyphButton(rowComposite, panel.groupGlyphImage(), white,
+                "Wrap this in a new (…) group",
+                () -> panel.wrapInGroup(this));
         }
 
         // Bidirectional checkbox sync for paired brackets + cascade enable/disable to children.
@@ -340,6 +328,36 @@ class ConditionRow {
         }
     }
 
+    /**
+     * Create a 19×14 Canvas button that draws the given pixel-perfect Navicat glyph image.
+     * The image owns its own rounded corners + alpha — we just blit it onto the canvas. The
+     * canvas inherits the row's background so corner anti-aliasing blends seamlessly during
+     * row-selection highlight.
+     */
+    @NotNull
+    private Canvas createGlyphButton(@NotNull Composite parent, @Nullable org.eclipse.swt.graphics.Image glyph,
+                                     @NotNull Color parentBg, @NotNull String tooltip,
+                                     @NotNull Runnable onClick) {
+        Canvas btn = new Canvas(parent, SWT.NONE);
+        btn.setBackground(parentBg);
+        btn.setToolTipText(tooltip);
+        btn.setCursor(btn.getDisplay().getSystemCursor(SWT.CURSOR_HAND));
+        GridData gd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        gd.widthHint = 19;
+        gd.heightHint = 14;
+        btn.setLayoutData(gd);
+        btn.addPaintListener(e -> {
+            if (glyph == null || glyph.isDisposed()) return;
+            // Canvas default paint already filled the area with the widget background, so the
+            // PNG's transparent corners naturally show the (potentially selection-tinted) row bg.
+            e.gc.drawImage(glyph, 0, 0);
+        });
+        btn.addListener(SWT.MouseDown, ev -> {
+            if (ev.button == 1) onClick.run();
+        });
+        return btn;
+    }
+
     /** Show a clickability hint by underlining the Hyperlink text while the mouse is over it. */
     private static void installHoverUnderline(@NotNull Hyperlink link) {
         link.addMouseTrackListener(new MouseTrackAdapter() {
@@ -349,9 +367,13 @@ class ConditionRow {
     }
 
     /**
-     * Cascade the GROUP_OPEN's enabled state to every CONDITION row inside the group. Unchecking
-     * `(` greys out and disables (non-clickable) the inner rows' checkboxes; re-checking re-enables
-     * them with their previous selection state preserved.
+     * Cascade the GROUP_OPEN's enabled state to every row inside the group. Uncheck `(`:
+     * <ul>
+     *   <li>Set every child's checkbox selection to FALSE.</li>
+     *   <li>setEnabled(false) on the checkbox so user can't toggle while parent is unchecked.</li>
+     *   <li>Re-apply grey-out style.</li>
+     * </ul>
+     * Re-check `(`: reverse — set every child's checkbox to TRUE + setEnabled(true).
      */
     private void applyGroupCascadeFromOpen() {
         if (kind != ResultSetFilterPanel.RowKind.GROUP_OPEN || pairedClose == null) return;
@@ -363,9 +385,14 @@ class ConditionRow {
         for (int i = openIdx + 1; i < closeIdx; i++) {
             ConditionRow child = rows.get(i);
             if (!child.enabled.isDisposed()) {
+                child.enabled.setSelection(parentEnabled);
                 child.enabled.setEnabled(parentEnabled);
             }
             child.applyEnabledStyle();
+            // Recursively cascade if the child is a nested GROUP_OPEN.
+            if (child.kind == ResultSetFilterPanel.RowKind.GROUP_OPEN) {
+                child.applyGroupCascadeFromOpen();
+            }
         }
     }
 

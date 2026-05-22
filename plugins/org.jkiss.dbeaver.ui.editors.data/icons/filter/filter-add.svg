@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Navicat-style "add condition" button. Pixel-traced from a 200% Navicat screenshot.
+  Canonical render size: 19×14 px.
+  Background fill: RGB(177,177,177) = #B1B1B1.
+  Glyph: white, 7px horizontal + 7px vertical, 1px stroke, centered at (9.5, 6.5).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="19" height="14" viewBox="0 0 19 14" shape-rendering="crispEdges">
+  <rect x="0" y="0" width="19" height="14" rx="2" ry="2" fill="#B1B1B1"/>
+  <!-- Plus sign: 7px arms, 1px stroke, centered. -->
+  <rect x="6" y="6" width="7" height="1" fill="#FFFFFF"/>
+  <rect x="9" y="3" width="1" height="7" fill="#FFFFFF"/>
+</svg>
