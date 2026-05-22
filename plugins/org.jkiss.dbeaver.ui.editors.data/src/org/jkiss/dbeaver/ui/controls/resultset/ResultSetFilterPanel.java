@@ -25,6 +25,7 @@ import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.*;
@@ -133,9 +134,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final ScrolledComposite rowsScroll;
     private final Composite rowsHost;
     private final Composite footerRow;
-    private final Sash resizeSash;
-    // Guard for the coalesced layout pass triggered by sash drag — see Sash listener below.
-    private boolean sashLayoutPending = false;
+    // Thin Composite acting as a drag handle. MouseDown opens an SWT.Tracker for the actual
+    // resize (XOR rubber-band, native, universally visible) — see openSashTracker().
+    private final Composite resizeSash;
     private final Button applyBtn;
     private final Button moveUpBtn;
     private final Button moveDownBtn;
@@ -406,53 +407,35 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         sortApplyBtn.setToolTipText("Apply the sort columns to the result set");
         sortApplyBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applySort()));
 
-        // Drag-resize handle at the bottom of the panel — user can shrink/grow the filter area.
-        // Hidden by default (same as conditionsArea); toggled together with the filter visibility.
-        // SWT.SMOOTH: real-time resize feedback. Visual is a thin hairline (heightHint=3 + CSS
-        // #d8d8d8 in e4-dbeaver_prefstyle.css) so it doesn't waste vertical room — matches the
-        // thin Eclipse part-stack sashes.
-        resizeSash = new Sash(this, SWT.HORIZONTAL | SWT.SMOOTH);
+        // Drag-resize handle at the bottom of the panel. Pattern follows ResizeableComposite:
+        // a thin Composite (SIZENS cursor) catches MouseDown and opens an SWT.Tracker.
+        // The Tracker draws a stippled XOR rubber-band that follows the cursor natively across
+        // platforms and only fires layout ONCE when the user releases — guarantees both visible
+        // feedback during drag AND zero layout-thrash lag. The bg is set both in Java (defensive
+        // explicit color, survives if e4 CSS engine doesn't pick up the id) and CSS (same color,
+        // for theme integration); INHERIT_DEFAULT on the parent panel honours the explicit bg.
+        resizeSash = new Composite(this, SWT.NO_FOCUS);
+        resizeSash.setData("org.eclipse.e4.ui.css.id", "navieaver-filter-panel-drag-handle");
+        // Triple-layer defense to guarantee the divider is visible:
+        //  1. Java setBackground — survives e4 CSS engine quirks
+        //  2. PaintListener — explicitly fills the client area on every paint, can't be
+        //     overridden by parent INHERIT_FORCE/DEFAULT cascade or theme reapplication
+        //  3. CSS rule #navieaver-filter-panel-drag-handle in e4-dbeaver_prefstyle.css
+        resizeSash.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+        resizeSash.addPaintListener(e -> {
+            org.eclipse.swt.graphics.Rectangle r = resizeSash.getClientArea();
+            e.gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+            e.gc.fillRectangle(r);
+        });
         GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
-        sashGd.heightHint = 3;
+        sashGd.heightHint = 2;
         sashGd.exclude = true;
         resizeSash.setLayoutData(sashGd);
         resizeSash.setVisible(false);
         resizeSash.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_SIZENS));
-        resizeSash.addListener(SWT.Selection, e -> {
-            // `e.y` is the proposed new sash TOP in `this` coords (the sash's parent). The
-            // desired conditionsArea height = sash top minus conditionsArea top.
-            int condTop = conditionsArea.getBounds().y;
-            int newHeight = e.y - condTop;
-            if (newHeight < MIN_FILTER_HEIGHT_PX) {
-                // Block the sash from visually moving past MIN — otherwise on SWT.SMOOTH each
-                // sub-MIN event paints the sash above where it logically clamps, which the user
-                // sees as the sash "jumping up". With e.doit=false the OS keeps the sash at its
-                // current position and we skip the layout pass entirely.
-                e.doit = false;
-                return;
-            }
-            GridData cg = (GridData) conditionsArea.getLayoutData();
-            if (cg.heightHint == newHeight) {
-                return;
-            }
-            cg.heightHint = newHeight;
-            // Coalesce: if a layout pass is already queued via asyncExec, skip — the queued
-            // callback reads the LATEST heightHint when it actually runs. This caps layout
-            // work at event-loop rate (~60fps) instead of mouse-motion rate (often 100+ Hz on
-            // high-DPI mice), so the panel stays in lockstep with the cursor on fast drags.
-            if (sashLayoutPending) {
-                return;
-            }
-            sashLayoutPending = true;
-            getDisplay().asyncExec(() -> {
-                sashLayoutPending = false;
-                if (isDisposed()) return;
-                Composite wrapper = getParent();              // FillLayout wrapper
-                if (wrapper == null || wrapper.isDisposed()) return;
-                Composite mainPanel = wrapper.getParent();    // ResultSetViewer.mainPanel
-                if (mainPanel == null || mainPanel.isDisposed()) return;
-                mainPanel.layout(true, true);
-            });
+        resizeSash.addListener(SWT.MouseDown, e -> {
+            if (e.button != 1) return;
+            openSashTracker();
         });
 
         // Always have at least one row so the user has somewhere to type.
@@ -478,6 +461,64 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         GridData sashGd = (GridData) resizeSash.getLayoutData();
         sashGd.exclude = !show;
         resizeSash.setVisible(show);
+        if (show) {
+            // Force the divider to repaint right after it becomes visible — without this the
+            // initial paint can fire before the bounds are set, leaving a transparent strip.
+            resizeSash.redraw();
+        }
+    }
+
+    /**
+     * Open an SWT.Tracker that draws a stippled XOR rectangle following the cursor; only
+     * applies layout when the user releases the mouse (no per-event layout = zero lag).
+     * Pattern mirrors {@code ResizeableComposite#update}.
+     * <p>
+     * The Tracker is parented to {@code mainPanel} (filter panel's grandparent), NOT to the
+     * filter panel itself — Tracker only paints inside its parent's bounds, so a filter-panel
+     * parent would clip the outline at the filter's bottom edge the moment the user dragged
+     * down into the table-grid area. Using mainPanel lets the outline span the whole viewer.
+     */
+    private void openSashTracker() {
+        Composite wrapper = getParent();
+        if (wrapper == null || wrapper.isDisposed()) return;
+        Composite mainPanel = wrapper.getParent();
+        if (mainPanel == null || mainPanel.isDisposed()) return;
+
+        // conditionsArea bounds are in `this` (filter panel) coords. Translate to mainPanel
+        // coords via the display so the initial outline is drawn at the correct screen location.
+        Rectangle condInThis = conditionsArea.getBounds();
+        Point topLeftDisp = this.toDisplay(condInThis.x, condInThis.y);
+        Point topLeftMain = mainPanel.toControl(topLeftDisp);
+        Rectangle initial = new Rectangle(topLeftMain.x, topLeftMain.y, condInThis.width, condInThis.height);
+
+        Tracker tracker = new Tracker(mainPanel, SWT.RESIZE | SWT.DOWN);
+        tracker.setStippled(true);
+        tracker.setRectangles(new Rectangle[]{initial});
+        // Enforce MIN_FILTER_HEIGHT_PX during the drag by clamping the tracker's rectangle.
+        tracker.addListener(SWT.Resize, ev -> {
+            Rectangle[] rs = tracker.getRectangles();
+            if (rs.length == 0) return;
+            Rectangle r = rs[0];
+            if (r.height < MIN_FILTER_HEIGHT_PX) {
+                r.height = MIN_FILTER_HEIGHT_PX;
+                tracker.setRectangles(new Rectangle[]{r});
+            }
+        });
+
+        try {
+            if (!tracker.open()) {
+                return;  // user pressed Esc, no change
+            }
+            Rectangle result = tracker.getRectangles()[0];
+            int newHeight = Math.max(result.height, MIN_FILTER_HEIGHT_PX);
+
+            GridData cg = (GridData) conditionsArea.getLayoutData();
+            if (cg.heightHint == newHeight) return;
+            cg.heightHint = newHeight;
+            mainPanel.layout(true, true);
+        } finally {
+            tracker.dispose();
+        }
     }
 
     private void moveSelected(int delta) {

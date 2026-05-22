@@ -89,8 +89,9 @@ Section, .View Section {
     background-color: #ffffff;
 }
 
-/* Resize sash at the bottom of the filter panel — subtle hairline divider so it doesn't
-   waste vertical room or visually compete with content. SIZENS cursor still triggers on hover. */
-#navieaver-filter-panel Sash {
-    background-color: #d8d8d8;
+/* Drag handle at the bottom of the filter panel — also serves as the visible divider
+   between the filter area and the table grid below. Medium gray (Eclipse part-sash style)
+   so the boundary is clear on the white filter background. MouseDown opens an SWT.Tracker. */
+#navieaver-filter-panel-drag-handle {
+    background-color: #a0a0a0;
 }
