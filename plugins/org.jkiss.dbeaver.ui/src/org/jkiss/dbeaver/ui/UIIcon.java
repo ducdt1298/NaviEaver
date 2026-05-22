@@ -172,6 +172,7 @@ public class UIIcon {
     public static final DBIcon OBJ_LAYOUT = new DBIcon("layout", "misc/layout.svg"); //$NON-NLS-1$ //$NON-NLS-2$
 
     public static final DBIcon GROUP_BY_ATTR = new DBIcon("group_attr", "misc/group_attributes.svg"); //$NON-NLS-1$ //$NON-NLS-2$
+    public static final DBIcon GROUP_ADD = new DBIcon("group_add", "misc/group_add.svg"); //$NON-NLS-1$ //$NON-NLS-2$
 
     public static final DBIcon TREE_EXPAND = new DBIcon("expand", "misc/expand.svg"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon TREE_EXPAND_ALL = new DBIcon("expand_all", "misc/expand_all.svg"); //$NON-NLS-1$ //$NON-NLS-2$
