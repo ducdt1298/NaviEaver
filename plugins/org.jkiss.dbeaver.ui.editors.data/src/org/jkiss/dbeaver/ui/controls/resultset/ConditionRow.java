@@ -17,9 +17,10 @@
 package org.jkiss.dbeaver.ui.controls.resultset;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.MouseTrackAdapter;
+import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.events.SelectionListener;
 import org.eclipse.swt.graphics.Color;
-import org.eclipse.swt.graphics.Cursor;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
 import org.eclipse.swt.layout.GridData;
@@ -33,6 +34,9 @@ import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.ui.forms.events.HyperlinkAdapter;
+import org.eclipse.ui.forms.events.HyperlinkEvent;
+import org.eclipse.ui.forms.widgets.Hyperlink;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
@@ -77,17 +81,18 @@ class ConditionRow {
     // toggled visible via the right-click "Toggle Negator" menu item.
     @Nullable final Label notLabel;
 
-    // Read-only LABEL widgets — clicking each opens a popup picker / editor.
-    // CONDITION-only labels (null on marker rows).
-    @Nullable final Label columnLabel;
-    @Nullable final Label operatorLabel;
-    @Nullable final Label valueLabel;
+    // Clickable Hyperlink widgets — built-in hand cursor + underline-on-hover.
+    // CONDITION-only (null on marker rows). Hyperlink (eclipse.ui.forms) lets us toggle
+    // setUnderlined(true/false) on mouse enter/exit for the Navicat-style hover hint.
+    @Nullable final Hyperlink columnLabel;
+    @Nullable final Hyperlink operatorLabel;
+    @Nullable final Hyperlink valueLabel;
 
     // Marker-only widget — null on CONDITION.
     @Nullable final Label parenLabel;
 
-    // Connector label — exists on CONDITION + GROUP_CLOSE; null on GROUP_OPEN.
-    @Nullable final Label connectorLabel;
+    // Connector hyperlink — exists on CONDITION + GROUP_CLOSE; null on GROUP_OPEN.
+    @Nullable final Hyperlink connectorLabel;
 
     // String state held outside SWT widgets (since the widgets are now read-only labels).
     // Package-private so {@link FilterWhereClauseBuilder} can read them.
@@ -128,11 +133,18 @@ class ConditionRow {
         rowLayout.verticalSpacing = 0;
         rowComposite.setLayout(rowLayout);
 
-        // 1. Enabled checkbox — on every kind, leftmost cell.
+        // 1. Enabled checkbox — exists on every kind. On GROUP_CLOSE the checkbox is hidden via
+        //    GridData.exclude so user only sees the `(` checkbox; GROUP_OPEN remains the single
+        //    source of truth and syncPairedBracket mirrors the state to the hidden CLOSE.
         enabled = new Button(rowComposite, SWT.CHECK);
         enabled.setSelection(true);
         enabled.setBackground(white);
-        enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
+        GridData enabledGd = new GridData(GridData.VERTICAL_ALIGN_CENTER);
+        if (kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE) {
+            enabledGd.exclude = true;
+            enabled.setVisible(false);
+        }
+        enabled.setLayoutData(enabledGd);
 
         // 2. NOT label (only CONDITION). Excluded from layout when not negated.
         if (kind == ResultSetFilterPanel.RowKind.CONDITION) {
@@ -148,40 +160,38 @@ class ConditionRow {
             notLabel = null;
         }
 
-        // 3. Kind-specific content widgets — all Labels, clickable to open popup pickers.
-        Cursor handCursor = parent.getDisplay().getSystemCursor(SWT.CURSOR_HAND);
+        // 3. Kind-specific content widgets — Hyperlink widgets show built-in hand cursor + we
+        //    toggle setUnderlined() on hover for the Navicat-style clickability hint.
         if (kind == ResultSetFilterPanel.RowKind.CONDITION) {
-            columnLabel = new Label(rowComposite, SWT.NONE);
+            columnLabel = new Hyperlink(rowComposite, SWT.NONE);
             columnLabel.setBackground(white);
-            columnLabel.setForeground(parent.getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE));
-            columnLabel.setCursor(handCursor);
             GridData columnGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             columnLabel.setLayoutData(columnGd);
             refreshColumns();
-            columnLabel.addListener(SWT.MouseDown, e -> {
-                if (e.button == 1) openColumnPicker();
+            columnLabel.addHyperlinkListener(new HyperlinkAdapter() {
+                @Override public void linkActivated(HyperlinkEvent e) { openColumnPicker(); }
             });
+            installHoverUnderline(columnLabel);
 
-            operatorLabel = new Label(rowComposite, SWT.NONE);
+            operatorLabel = new Hyperlink(rowComposite, SWT.NONE);
             operatorLabel.setBackground(white);
             operatorLabel.setText(selectedOperator);
-            operatorLabel.setCursor(handCursor);
             GridData operatorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             operatorLabel.setLayoutData(operatorGd);
-            operatorLabel.addListener(SWT.MouseDown, e -> {
-                if (e.button == 1) openOperatorPicker();
+            operatorLabel.addHyperlinkListener(new HyperlinkAdapter() {
+                @Override public void linkActivated(HyperlinkEvent e) { openOperatorPicker(); }
             });
+            installHoverUnderline(operatorLabel);
 
-            valueLabel = new Label(rowComposite, SWT.NONE);
+            valueLabel = new Hyperlink(rowComposite, SWT.NONE);
             valueLabel.setBackground(white);
-            valueLabel.setForeground(parent.getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
             valueLabel.setText("<?>");
-            valueLabel.setCursor(handCursor);
             GridData valueGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             valueLabel.setLayoutData(valueGd);
-            valueLabel.addListener(SWT.MouseDown, e -> {
-                if (e.button == 1) openValueEditor();
+            valueLabel.addHyperlinkListener(new HyperlinkAdapter() {
+                @Override public void linkActivated(HyperlinkEvent e) { openValueEditor(); }
             });
+            installHoverUnderline(valueLabel);
 
             parenLabel = null;
             updateValueLabelEnabled();
@@ -213,22 +223,22 @@ class ConditionRow {
             addBtn = null;
             groupBtn = null;
         } else {
-            connectorLabel = new Label(rowComposite, SWT.NONE);
+            connectorLabel = new Hyperlink(rowComposite, SWT.NONE);
             connectorLabel.setBackground(white);
-            connectorLabel.setForeground(parent.getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
             connectorLabel.setText(currentConnector);
-            connectorLabel.setCursor(handCursor);
             GridData connectorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             connectorLabel.setLayoutData(connectorGd);
-            connectorLabel.addListener(SWT.MouseDown, e -> {
-                if (e.button == 1) openConnectorPicker();
+            connectorLabel.addHyperlinkListener(new HyperlinkAdapter() {
+                @Override public void linkActivated(HyperlinkEvent e) { openConnectorPicker(); }
             });
+            installHoverUnderline(connectorLabel);
 
-            // 5. Inline trailing buttons — sit right after the content.
+            // 5. Inline trailing buttons — sit right after the content. SWT.FLAT removes the
+            //    raised L&F border so they look like the subtle Navicat icon buttons.
             GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
             addGd.widthHint = 22;
             addGd.heightHint = 22;
-            addBtn = new Button(rowComposite, SWT.PUSH);
+            addBtn = new Button(rowComposite, SWT.PUSH | SWT.FLAT);
             addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
             addBtn.setBackground(white);
             addBtn.setLayoutData(addGd);
@@ -240,7 +250,7 @@ class ConditionRow {
             GridData groupGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
             groupGd.widthHint = 22;
             groupGd.heightHint = 22;
-            groupBtn = new Button(rowComposite, SWT.PUSH);
+            groupBtn = new Button(rowComposite, SWT.PUSH | SWT.FLAT);
             groupBtn.setImage(DBeaverIcons.getImage(UIIcon.GROUP_ADD));
             groupBtn.setBackground(white);
             groupBtn.setLayoutData(groupGd);
@@ -248,9 +258,16 @@ class ConditionRow {
             groupBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> panel.wrapInGroup(this)));
         }
 
-        // Bidirectional checkbox sync for paired brackets.
-        if (kind != ResultSetFilterPanel.RowKind.CONDITION) {
-            enabled.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> syncPairedBracket()));
+        // Bidirectional checkbox sync for paired brackets + cascade enable/disable to children.
+        if (kind == ResultSetFilterPanel.RowKind.GROUP_OPEN) {
+            enabled.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
+                syncPairedBracket();
+                applyGroupCascadeFromOpen();
+            }));
+        }
+        // CONDITION rows re-style themselves on every checkbox toggle (greys text when unchecked).
+        if (kind == ResultSetFilterPanel.RowKind.CONDITION) {
+            enabled.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> applyEnabledStyle()));
         }
 
         // MouseDown anywhere in the row selects it. Right-click also triggers MouseDown
@@ -266,6 +283,8 @@ class ConditionRow {
         if (notLabel != null) notLabel.addListener(SWT.MouseDown, selectMe);
 
         attachContextMenu();
+        // Paint initial foreground colors based on enabled state.
+        applyEnabledStyle();
     }
 
     /**
@@ -321,6 +340,67 @@ class ConditionRow {
         }
     }
 
+    /** Show a clickability hint by underlining the Hyperlink text while the mouse is over it. */
+    private static void installHoverUnderline(@NotNull Hyperlink link) {
+        link.addMouseTrackListener(new MouseTrackAdapter() {
+            @Override public void mouseEnter(MouseEvent e) { link.setUnderlined(true); }
+            @Override public void mouseExit(MouseEvent e) { link.setUnderlined(false); }
+        });
+    }
+
+    /**
+     * Cascade the GROUP_OPEN's enabled state to every CONDITION row inside the group. Unchecking
+     * `(` greys out and disables (non-clickable) the inner rows' checkboxes; re-checking re-enables
+     * them with their previous selection state preserved.
+     */
+    private void applyGroupCascadeFromOpen() {
+        if (kind != ResultSetFilterPanel.RowKind.GROUP_OPEN || pairedClose == null) return;
+        boolean parentEnabled = enabled.getSelection();
+        List<ConditionRow> rows = panel.conditionRows();
+        int openIdx = rows.indexOf(this);
+        int closeIdx = rows.indexOf(pairedClose);
+        if (openIdx < 0 || closeIdx <= openIdx) return;
+        for (int i = openIdx + 1; i < closeIdx; i++) {
+            ConditionRow child = rows.get(i);
+            if (!child.enabled.isDisposed()) {
+                child.enabled.setEnabled(parentEnabled);
+            }
+            child.applyEnabledStyle();
+        }
+    }
+
+    /**
+     * Paint the row's foreground colors based on its effective-enabled state. Unchecked or
+     * cascade-disabled rows are greyed across all text segments; checked active rows use the
+     * Navicat blue/grey palette.
+     */
+    void applyEnabledStyle() {
+        boolean effectivelyEnabled = !enabled.isDisposed()
+            && enabled.getSelection() && enabled.isEnabled();
+        Color disabled = panel.disabledColor();
+        if (columnLabel != null && !columnLabel.isDisposed()) {
+            columnLabel.setForeground(effectivelyEnabled ? panel.fieldColor() : disabled);
+        }
+        if (operatorLabel != null && !operatorLabel.isDisposed()) {
+            operatorLabel.setForeground(effectivelyEnabled ? panel.operatorColor() : disabled);
+        }
+        if (valueLabel != null && !valueLabel.isDisposed()) {
+            Color active = currentValue.isEmpty() ? panel.placeholderColor() : panel.valueColor();
+            valueLabel.setForeground(effectivelyEnabled ? active : disabled);
+        }
+        if (connectorLabel != null && !connectorLabel.isDisposed()) {
+            connectorLabel.setForeground(effectivelyEnabled ? panel.operatorColor() : disabled);
+        }
+        if (notLabel != null && !notLabel.isDisposed()) {
+            notLabel.setForeground(effectivelyEnabled
+                ? notLabel.getDisplay().getSystemColor(SWT.COLOR_RED)
+                : disabled);
+        }
+        if (parenLabel != null && !parenLabel.isDisposed()) {
+            parenLabel.setForeground(effectivelyEnabled ? panel.parenColor() : disabled);
+        }
+    }
+
     /** Toggle the NOT prefix for this condition. */
     void toggleNegator() {
         if (kind != ResultSetFilterPanel.RowKind.CONDITION || notLabel == null) return;
@@ -346,8 +426,8 @@ class ConditionRow {
         if (groupBtn != null && !groupBtn.isDisposed()) groupBtn.setBackground(effective);
     }
 
-    private void setLabelBg(@Nullable Label lbl, @NotNull Color bg) {
-        if (lbl != null && !lbl.isDisposed()) lbl.setBackground(bg);
+    private void setLabelBg(@Nullable Control ctl, @NotNull Color bg) {
+        if (ctl != null && !ctl.isDisposed()) ctl.setBackground(bg);
     }
 
     /** Hide the value label when the operator is zero-arg (is null / is empty / etc.). */
@@ -373,6 +453,8 @@ class ConditionRow {
         } else {
             valueLabel.setToolTipText(null);
         }
+        // Re-pick placeholder vs filled-value color since currentValue may have just been cleared.
+        applyEnabledStyle();
     }
 
     void refreshColumns() {
@@ -505,6 +587,7 @@ class ConditionRow {
         final Runnable apply = () -> {
             currentValue = txt.getText();
             valueLabel.setText(currentValue.isEmpty() ? "<?>" : currentValue);
+            applyEnabledStyle();  // recolor: placeholder (light grey) → filled (near-black)
             rowComposite.layout(true, true);
             popup.close();
         };

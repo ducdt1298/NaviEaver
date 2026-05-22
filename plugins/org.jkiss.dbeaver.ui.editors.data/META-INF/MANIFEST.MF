@@ -9,6 +9,7 @@ Bundle-RequiredExecutionEnvironment: JavaSE-21
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.jkiss.dbeaver.ui.editors.data.internal.DataEditorsActivator
 Require-Bundle: org.eclipse.ui.workbench.texteditor,
+ org.eclipse.ui.forms,
  org.jkiss.dbeaver.data.transfer.ui,
  org.jkiss.dbeaver.model.sql,
  org.jkiss.dbeaver.tasks.ui,

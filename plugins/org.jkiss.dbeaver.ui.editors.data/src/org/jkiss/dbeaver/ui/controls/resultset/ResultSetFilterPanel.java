@@ -146,6 +146,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private org.eclipse.swt.graphics.Color selectionBg;
     private org.eclipse.swt.graphics.Color defaultBg;
     private org.eclipse.swt.graphics.Color parenColor;
+    // Navicat-style text colors (allocated in the constructor, disposed via panel.addDisposeListener).
+    private org.eclipse.swt.graphics.Color fieldColor;
+    private org.eclipse.swt.graphics.Color operatorColor;
+    private org.eclipse.swt.graphics.Color valueColor;
+    private org.eclipse.swt.graphics.Color placeholderColor;
+    private org.eclipse.swt.graphics.Color disabledColor;
 
     // Right-click context menu shared by every condition row; contextRow tracks the row
     // the user right-clicked on so each MenuItem handler operates on the right target.
@@ -173,6 +179,14 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     // Package-private accessors used by the extracted ConditionRow / SortRow classes.
     @Nullable Menu rowMenu() { return rowMenu; }
     @Nullable org.eclipse.swt.graphics.Color parenColor() { return parenColor; }
+    @Nullable org.eclipse.swt.graphics.Color fieldColor() { return fieldColor; }
+    @Nullable org.eclipse.swt.graphics.Color operatorColor() { return operatorColor; }
+    @Nullable org.eclipse.swt.graphics.Color valueColor() { return valueColor; }
+    @Nullable org.eclipse.swt.graphics.Color placeholderColor() { return placeholderColor; }
+    @Nullable org.eclipse.swt.graphics.Color disabledColor() { return disabledColor; }
+
+    /** Read-only view of the condition-rows list — used by {@link ConditionRow#applyGroupCascadeFromOpen} to walk between bracket pairs. */
+    @NotNull List<ConditionRow> conditionRows() { return conditionRows; }
 
     /** Called by {@link ConditionRow}'s MenuDetect listener — captures the row + selects it. */
     void onRowMenuDetected(@NotNull ConditionRow row) {
@@ -340,13 +354,21 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // of the Navicat-toned workbench instead of using the system tooltip yellow.
         selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(204, 232, 255));
         parenColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(44, 127, 184));
+        // Navicat-style per-segment text colors. fieldColor = blue for column names; operator/connector
+        // dark grey; value near-black when filled; placeholder light grey; disabled = whole-row grey-out.
+        fieldColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(31, 81, 181));
+        operatorColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(85, 85, 85));
+        valueColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(40, 40, 40));
+        placeholderColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(160, 160, 160));
+        disabledColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(170, 170, 170));
         addDisposeListener(e -> {
-            if (selectionBg != null && !selectionBg.isDisposed()) {
-                selectionBg.dispose();
-            }
-            if (parenColor != null && !parenColor.isDisposed()) {
-                parenColor.dispose();
-            }
+            if (selectionBg != null && !selectionBg.isDisposed()) selectionBg.dispose();
+            if (parenColor != null && !parenColor.isDisposed()) parenColor.dispose();
+            if (fieldColor != null && !fieldColor.isDisposed()) fieldColor.dispose();
+            if (operatorColor != null && !operatorColor.isDisposed()) operatorColor.dispose();
+            if (valueColor != null && !valueColor.isDisposed()) valueColor.dispose();
+            if (placeholderColor != null && !placeholderColor.isDisposed()) placeholderColor.dispose();
+            if (disabledColor != null && !disabledColor.isDisposed()) disabledColor.dispose();
         });
         defaultBg = null; // null = inherit container background
 
