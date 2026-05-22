@@ -169,6 +169,13 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private MenuItem mGroupWithBracket;
     private MenuItem mToggleNegator;
 
+    // Sort-panel context menu (parallel to rowMenu but for SortRow).
+    @Nullable private Menu sortRowMenu;
+    @Nullable private SortRow contextSortRow;
+    private MenuItem mSortInsert;
+    private MenuItem mSortDelete;
+    private MenuItem mSortClearAll;
+
     void selectRow(@NotNull ConditionRow row) {
         if (selectedRow == row) {
             return;
@@ -198,6 +205,56 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     void onRowMenuDetected(@NotNull ConditionRow row) {
         contextRow = row;
         selectRow(row);
+    }
+
+    // Sort-row context menu accessors — parallel to the condition-row ones.
+    @Nullable Menu sortRowMenu() { return sortRowMenu; }
+
+    void onSortRowMenuDetected(@NotNull SortRow row) {
+        contextSortRow = row;
+        selectSortRow(row);
+    }
+
+    @Nullable
+    private SortRow liveContextSortRow() {
+        if (contextSortRow == null) return null;
+        if (contextSortRow.enabled.isDisposed()) {
+            contextSortRow = null;
+            return null;
+        }
+        return contextSortRow;
+    }
+
+    /**
+     * Create a 19×14 Canvas button that draws a pixel-perfect Navicat glyph image. Shared by
+     * {@link ConditionRow} (`+` and `()+` buttons) and {@link SortRow} (`+` button) — the `+`
+     * button is IDENTICAL across both panels by construction (same PNG, same Canvas creation
+     * logic, same dimensions).
+     */
+    @NotNull
+    static org.eclipse.swt.widgets.Canvas createGlyphButton(
+        @NotNull Composite parent,
+        @Nullable org.eclipse.swt.graphics.Image glyph,
+        @NotNull org.eclipse.swt.graphics.Color parentBg,
+        @NotNull String tooltip,
+        @NotNull Runnable onClick
+    ) {
+        org.eclipse.swt.widgets.Canvas btn = new org.eclipse.swt.widgets.Canvas(parent, SWT.NONE);
+        btn.setBackground(parentBg);
+        btn.setToolTipText(tooltip);
+        btn.setCursor(btn.getDisplay().getSystemCursor(SWT.CURSOR_HAND));
+        GridData gd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+        gd.widthHint = 19;
+        gd.heightHint = 14;
+        btn.setLayoutData(gd);
+        btn.addPaintListener(e -> {
+            if (glyph == null || glyph.isDisposed()) return;
+            e.gc.drawImage(glyph, 0, 0);
+        });
+        btn.addListener(SWT.MouseDown, ev -> {
+            if (ev.button == 1) onClick.run();
+        });
+        return btn;
     }
 
     /**
@@ -411,12 +468,18 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         sortRowsHost = new Composite(sortArea, SWT.NONE);
         sortRowsHost.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-        GridLayout sortRowsLayout = new GridLayout(5, false);
+        // Each SortRow owns its own rowComposite (so the selection highlight spans a continuous
+        // band, just like ConditionRow). The host has 1 column — each row is one rowComposite.
+        GridLayout sortRowsLayout = new GridLayout(1, false);
         sortRowsLayout.marginHeight = 0;
         sortRowsLayout.marginWidth = 0;
         sortRowsLayout.verticalSpacing = 1;
-        sortRowsLayout.horizontalSpacing = 2;
+        sortRowsLayout.horizontalSpacing = 0;
         sortRowsHost.setLayout(sortRowsLayout);
+
+        // Sort context menu (Insert / Delete / Clear All) — built before the first SortRow
+        // so its constructor can attach the menuDetect listener.
+        createSortRowMenu();
 
         // Sort footer — single Apply button (icon + text). Move up/down is implicit via the
         // per-row position, and Reset is replaced by the per-row ✕ + the Sort toggle.
@@ -532,17 +595,34 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         Composite mainPanel = wrapper.getParent();
         if (mainPanel == null || mainPanel.isDisposed()) return;
 
-        // conditionsArea bounds are in `this` (filter panel) coords. Translate to mainPanel
-        // coords via the display so the initial outline is drawn at the correct screen location.
-        Rectangle condInThis = conditionsArea.getBounds();
-        Point topLeftDisp = this.toDisplay(condInThis.x, condInThis.y);
+        // Initial rect spans whichever areas are visible (filter, sort, or both). Compute the
+        // union so the rubber-band visually represents the total resizable height — without
+        // this the user sees the outline only around the filter even when the sort area below
+        // is the one being affected.
+        Rectangle filterRect = conditionsVisible ? conditionsArea.getBounds() : null;
+        Rectangle sortRect = sortVisible ? sortArea.getBounds() : null;
+        Rectangle unionInThis;
+        if (filterRect != null && sortRect != null) {
+            int top = Math.min(filterRect.y, sortRect.y);
+            int bottom = Math.max(filterRect.y + filterRect.height, sortRect.y + sortRect.height);
+            int left = Math.min(filterRect.x, sortRect.x);
+            int width = Math.max(filterRect.width, sortRect.width);
+            unionInThis = new Rectangle(left, top, width, bottom - top);
+        } else if (filterRect != null) {
+            unionInThis = filterRect;
+        } else if (sortRect != null) {
+            unionInThis = sortRect;
+        } else {
+            return;  // nothing visible to resize
+        }
+
+        Point topLeftDisp = this.toDisplay(unionInThis.x, unionInThis.y);
         Point topLeftMain = mainPanel.toControl(topLeftDisp);
-        Rectangle initial = new Rectangle(topLeftMain.x, topLeftMain.y, condInThis.width, condInThis.height);
+        Rectangle initial = new Rectangle(topLeftMain.x, topLeftMain.y, unionInThis.width, unionInThis.height);
 
         Tracker tracker = new Tracker(mainPanel, SWT.RESIZE | SWT.DOWN);
         tracker.setStippled(true);
         tracker.setRectangles(new Rectangle[]{initial});
-        // Enforce MIN_FILTER_HEIGHT_PX during the drag by clamping the tracker's rectangle.
         tracker.addListener(SWT.Resize, ev -> {
             Rectangle[] rs = tracker.getRectangles();
             if (rs.length == 0) return;
@@ -558,11 +638,20 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 return;  // user pressed Esc, no change
             }
             Rectangle result = tracker.getRectangles()[0];
-            int newHeight = Math.max(result.height, MIN_FILTER_HEIGHT_PX);
+            int newTotalHeight = Math.max(result.height, MIN_FILTER_HEIGHT_PX);
 
-            GridData cg = (GridData) conditionsArea.getLayoutData();
-            if (cg.heightHint == newHeight) return;
-            cg.heightHint = newHeight;
+            // Distribute the new height. The sort area takes its natural preferred height
+            // (compact — usually a few rows) and the filter area absorbs the rest. When only
+            // sort is visible, the sort area itself gets a heightHint so the drag has an effect.
+            if (conditionsVisible) {
+                int sortPref = sortVisible ? sortArea.computeSize(SWT.DEFAULT, SWT.DEFAULT).y : 0;
+                int filterHeight = Math.max(MIN_FILTER_HEIGHT_PX, newTotalHeight - sortPref);
+                GridData cg = (GridData) conditionsArea.getLayoutData();
+                cg.heightHint = filterHeight;
+            } else if (sortVisible) {
+                GridData sg = (GridData) sortArea.getLayoutData();
+                sg.heightHint = newTotalHeight;
+            }
             mainPanel.layout(true, true);
         } finally {
             tracker.dispose();
@@ -1100,7 +1189,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             for (DBDAttributeConstraint c : sorted) {
                 SortRow row = new SortRow(this, sortRowsHost);
                 row.selectAttribute(c.getAttribute());
-                row.descending.select(c.isOrderDescending() ? 1 : 0);
+                row.setDescending(c.isOrderDescending());
                 sortRows.add(row);
             }
             rebuildSortRowsLayout();
@@ -1130,7 +1219,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
     private void rebuildSortRowsLayout() {
         for (int i = 0; i < sortRows.size(); i++) {
-            sortRows.get(i).updateRoleVisibility(i == sortRows.size() - 1, sortRows.size() > 1);
+            sortRows.get(i).updateRoleVisibility(i == sortRows.size() - 1);
         }
         sortRowsHost.layout(true, true);
         getParent().getParent().layout(true, true);
@@ -1187,9 +1276,54 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             DBDAttributeConstraint c = newFilter.getConstraint(attr);
             if (c == null) continue;
             c.setOrderPosition(pos++);
-            c.setOrderDescending(row.descending.getSelectionIndex() == 1);
+            c.setOrderDescending(row.descending);
         }
         viewer.setDataFilter(newFilter, true);
+    }
+
+    private void createSortRowMenu() {
+        sortRowMenu = new Menu(sortRowsHost);
+
+        mSortInsert = new MenuItem(sortRowMenu, SWT.PUSH);
+        mSortInsert.setText("Insert");
+        mSortInsert.addListener(SWT.Selection, e -> {
+            SortRow r = liveContextSortRow();
+            if (r != null) addSortRow(r);
+        });
+
+        mSortDelete = new MenuItem(sortRowMenu, SWT.PUSH);
+        mSortDelete.setText("Delete");
+        mSortDelete.addListener(SWT.Selection, e -> {
+            SortRow r = liveContextSortRow();
+            if (r != null) removeSortRow(r);
+        });
+
+        new MenuItem(sortRowMenu, SWT.SEPARATOR);
+
+        mSortClearAll = new MenuItem(sortRowMenu, SWT.PUSH);
+        mSortClearAll.setText("Clear All");
+        mSortClearAll.addListener(SWT.Selection, e -> clearAllSortRows());
+
+        sortRowMenu.addListener(SWT.Show, e -> updateSortMenuEnablement());
+    }
+
+    private void updateSortMenuEnablement() {
+        SortRow r = liveContextSortRow();
+        boolean haveContext = r != null;
+        mSortInsert.setEnabled(haveContext);
+        // Delete is meaningful only when more than one row exists — last row gets reset instead.
+        mSortDelete.setEnabled(haveContext && sortRows.size() > 1);
+        mSortClearAll.setEnabled(!sortRows.isEmpty());
+    }
+
+    private void clearAllSortRows() {
+        for (SortRow r : new ArrayList<>(sortRows)) {
+            r.dispose();
+        }
+        sortRows.clear();
+        selectedSortRow = null;
+        contextSortRow = null;
+        addSortRow(null);
     }
 
 }

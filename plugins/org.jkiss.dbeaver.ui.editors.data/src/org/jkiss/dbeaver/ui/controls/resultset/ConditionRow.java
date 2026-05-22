@@ -236,12 +236,13 @@ class ConditionRow {
 
             // 5. Inline trailing buttons — Canvas that draws a pixel-perfect Navicat icon
             //    (PNG sourced from a 200% screenshot, traced with alpha-correct rounded corners).
-            addBtn = createGlyphButton(rowComposite, panel.addGlyphImage(), white,
+            //    Same shared helper as SortRow — guarantees the `+` button is identical across panels.
+            addBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.addGlyphImage(), white,
                 kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE
                     ? "Add a condition after this group"
                     : "Add another condition",
                 () -> panel.addConditionRow(this));
-            groupBtn = createGlyphButton(rowComposite, panel.groupGlyphImage(), white,
+            groupBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.groupGlyphImage(), white,
                 "Wrap this in a new (…) group",
                 () -> panel.wrapInGroup(this));
         }
@@ -328,38 +329,8 @@ class ConditionRow {
         }
     }
 
-    /**
-     * Create a 19×14 Canvas button that draws the given pixel-perfect Navicat glyph image.
-     * The image owns its own rounded corners + alpha — we just blit it onto the canvas. The
-     * canvas inherits the row's background so corner anti-aliasing blends seamlessly during
-     * row-selection highlight.
-     */
-    @NotNull
-    private Canvas createGlyphButton(@NotNull Composite parent, @Nullable org.eclipse.swt.graphics.Image glyph,
-                                     @NotNull Color parentBg, @NotNull String tooltip,
-                                     @NotNull Runnable onClick) {
-        Canvas btn = new Canvas(parent, SWT.NONE);
-        btn.setBackground(parentBg);
-        btn.setToolTipText(tooltip);
-        btn.setCursor(btn.getDisplay().getSystemCursor(SWT.CURSOR_HAND));
-        GridData gd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-        gd.widthHint = 19;
-        gd.heightHint = 14;
-        btn.setLayoutData(gd);
-        btn.addPaintListener(e -> {
-            if (glyph == null || glyph.isDisposed()) return;
-            // Canvas default paint already filled the area with the widget background, so the
-            // PNG's transparent corners naturally show the (potentially selection-tinted) row bg.
-            e.gc.drawImage(glyph, 0, 0);
-        });
-        btn.addListener(SWT.MouseDown, ev -> {
-            if (ev.button == 1) onClick.run();
-        });
-        return btn;
-    }
-
     /** Show a clickability hint by underlining the Hyperlink text while the mouse is over it. */
-    private static void installHoverUnderline(@NotNull Hyperlink link) {
+    static void installHoverUnderline(@NotNull Hyperlink link) {
         link.addMouseTrackListener(new MouseTrackAdapter() {
             @Override public void mouseEnter(MouseEvent e) { link.setUnderlined(true); }
             @Override public void mouseExit(MouseEvent e) { link.setUnderlined(false); }
