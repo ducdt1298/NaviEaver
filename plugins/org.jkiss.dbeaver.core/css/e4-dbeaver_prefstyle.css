@@ -89,7 +89,8 @@ Section, .View Section {
     background-color: #ffffff;
 }
 
-/* Resize sash at the bottom of the filter panel — visible gray divider so user can grab it. */
+/* Resize sash at the bottom of the filter panel — subtle hairline divider so it doesn't
+   waste vertical room or visually compete with content. SIZENS cursor still triggers on hover. */
 #navieaver-filter-panel Sash {
-    background-color: #c0c0c0;
+    background-color: #d8d8d8;
 }

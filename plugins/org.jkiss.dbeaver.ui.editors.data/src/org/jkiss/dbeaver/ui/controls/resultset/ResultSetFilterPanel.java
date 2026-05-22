@@ -134,6 +134,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private final Composite rowsHost;
     private final Composite footerRow;
     private final Sash resizeSash;
+    // Guard for the coalesced layout pass triggered by sash drag — see Sash listener below.
+    private boolean sashLayoutPending = false;
     private final Button applyBtn;
     private final Button moveUpBtn;
     private final Button moveDownBtn;
@@ -406,43 +408,51 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         // Drag-resize handle at the bottom of the panel — user can shrink/grow the filter area.
         // Hidden by default (same as conditionsArea); toggled together with the filter visibility.
-        // NO SWT.SMOOTH: with SMOOTH, every drag delta fires a Selection event → each event
-        // calls shell.layout(true, true) which is expensive and races with the next drag event,
-        // causing the sash to visually jump / lag. Without SMOOTH the OS draws a rubber-band
-        // tracker during drag and we receive ONE Selection event on release — apply heightHint
-        // + layout once, snap to the final position cleanly.
-        resizeSash = new Sash(this, SWT.HORIZONTAL);
+        // SWT.SMOOTH: real-time resize feedback. Visual is a thin hairline (heightHint=3 + CSS
+        // #d8d8d8 in e4-dbeaver_prefstyle.css) so it doesn't waste vertical room — matches the
+        // thin Eclipse part-stack sashes.
+        resizeSash = new Sash(this, SWT.HORIZONTAL | SWT.SMOOTH);
         GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
-        sashGd.heightHint = 6;
+        sashGd.heightHint = 3;
         sashGd.exclude = true;
         resizeSash.setLayoutData(sashGd);
         resizeSash.setVisible(false);
         resizeSash.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_SIZENS));
-        // Visible divider color so the user can see + grab the sash.
-        resizeSash.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
         resizeSash.addListener(SWT.Selection, e -> {
-            // `e.y` is the proposed new sash TOP in `this` coords (parent of the sash).
-            // conditionsArea sits directly above the sash, so the desired conditionsArea height
-            // is simply `(proposed sash top) - (conditionsArea top)`. Computing from actual
-            // bounds (not from cached heightHint) is robust: even if heightHint and rendered
-            // size have drifted apart due to a previous layout pass, this snaps them back.
+            // `e.y` is the proposed new sash TOP in `this` coords (the sash's parent). The
+            // desired conditionsArea height = sash top minus conditionsArea top.
             int condTop = conditionsArea.getBounds().y;
             int newHeight = e.y - condTop;
             if (newHeight < MIN_FILTER_HEIGHT_PX) {
-                newHeight = MIN_FILTER_HEIGHT_PX;
+                // Block the sash from visually moving past MIN — otherwise on SWT.SMOOTH each
+                // sub-MIN event paints the sash above where it logically clamps, which the user
+                // sees as the sash "jumping up". With e.doit=false the OS keeps the sash at its
+                // current position and we skip the layout pass entirely.
+                e.doit = false;
+                return;
             }
             GridData cg = (GridData) conditionsArea.getLayoutData();
             if (cg.heightHint == newHeight) {
                 return;
             }
             cg.heightHint = newHeight;
-            // FLUSH=true (second arg) invalidates the cached preferred size in every parent up
-            // the chain — mainPanel's GridLayout would otherwise reuse its cached preferred for
-            // the wrapper `composite` and ignore our new heightHint.
-            Shell shell = getShell();
-            if (shell != null && !shell.isDisposed()) {
-                shell.layout(true, true);
+            // Coalesce: if a layout pass is already queued via asyncExec, skip — the queued
+            // callback reads the LATEST heightHint when it actually runs. This caps layout
+            // work at event-loop rate (~60fps) instead of mouse-motion rate (often 100+ Hz on
+            // high-DPI mice), so the panel stays in lockstep with the cursor on fast drags.
+            if (sashLayoutPending) {
+                return;
             }
+            sashLayoutPending = true;
+            getDisplay().asyncExec(() -> {
+                sashLayoutPending = false;
+                if (isDisposed()) return;
+                Composite wrapper = getParent();              // FillLayout wrapper
+                if (wrapper == null || wrapper.isDisposed()) return;
+                Composite mainPanel = wrapper.getParent();    // ResultSetViewer.mainPanel
+                if (mainPanel == null || mainPanel.isDisposed()) return;
+                mainPanel.layout(true, true);
+            });
         });
 
         // Always have at least one row so the user has somewhere to type.
