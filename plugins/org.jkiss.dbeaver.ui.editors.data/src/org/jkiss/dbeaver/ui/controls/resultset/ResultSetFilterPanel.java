@@ -406,8 +406,12 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         // Drag-resize handle at the bottom of the panel — user can shrink/grow the filter area.
         // Hidden by default (same as conditionsArea); toggled together with the filter visibility.
-        // SWT.SMOOTH → continuous Selection events during drag (no rubber-band).
-        resizeSash = new Sash(this, SWT.HORIZONTAL | SWT.SMOOTH);
+        // NO SWT.SMOOTH: with SMOOTH, every drag delta fires a Selection event → each event
+        // calls shell.layout(true, true) which is expensive and races with the next drag event,
+        // causing the sash to visually jump / lag. Without SMOOTH the OS draws a rubber-band
+        // tracker during drag and we receive ONE Selection event on release — apply heightHint
+        // + layout once, snap to the final position cleanly.
+        resizeSash = new Sash(this, SWT.HORIZONTAL);
         GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
         sashGd.heightHint = 6;
         sashGd.exclude = true;

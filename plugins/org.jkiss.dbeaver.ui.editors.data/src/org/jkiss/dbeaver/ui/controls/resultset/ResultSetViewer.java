@@ -1412,11 +1412,13 @@ public class ResultSetViewer extends Viewer
                 settings.activePanelId = settings.enabledPanelIds.iterator().next();
             }
             for (String panelId : new ArrayList<>(settings.enabledPanelIds)) {
-                if (!CommonUtils.isEmpty(panelId)) {
-                    if (!activatePanel(panelId, panelId.equals(settings.activePanelId), false)) {
-                        settings.enabledPanelIds.remove(panelId);
-
-                    }
+                if (CommonUtils.isEmpty(panelId)) continue;
+                // NaviEaver: never auto-open the Value panel on result-set load. It's left
+                // in enabledPanelIds so the user can still toggle it via the panel switcher,
+                // but the implicit "open on every restart" behaviour is suppressed.
+                if ("value-view".equals(panelId)) continue;
+                if (!activatePanel(panelId, panelId.equals(settings.activePanelId), false)) {
+                    settings.enabledPanelIds.remove(panelId);
                 }
             }
         }

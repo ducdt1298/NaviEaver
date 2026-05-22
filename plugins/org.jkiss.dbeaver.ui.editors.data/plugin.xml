@@ -128,7 +128,7 @@
                 label="%panel.value-view.label"
                 description="%panel.value-view.description"
                 icon="icons/panel_value.png"
-                default="true"
+                default="false"
                 class="org.jkiss.dbeaver.ui.controls.resultset.panel.valueviewer.ValueViewerPanel">
             <supports type="columns"/>
         </panel>
