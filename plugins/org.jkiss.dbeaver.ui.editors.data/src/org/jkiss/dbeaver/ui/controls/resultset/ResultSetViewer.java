@@ -145,8 +145,6 @@ public class ResultSetViewer extends Viewer
     private static final String SETTINGS_SECTION_PRESENTATIONS = "presentations";
 
     private static final String TOOLBAR_EDIT_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.editCmds";
-    private static final String TOOLBAR_NAVIGATION_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.navCmds";
-    private static final String TOOLBAR_EXPORT_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.exportCmd";
     private static final String TOOLBAR_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status";
     private static final String TOOLBAR_CONFIGURATION_VISIBLE_PROPERTY = "org.jkiss.dbeaver.ui.toolbar.configuration.visible";
 
@@ -2025,30 +2023,11 @@ public class ResultSetViewer extends Viewer
         // Local var so the rest of this method keeps appending widgets to the left flowing cluster.
         final Composite statusBar = leftCluster;
 
-        {
-            ToolBar rsToolbar = new ToolBar(statusBar, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
-            // Refresh — icon-only on the bottom bar; the tooltip still carries the full command label.
-            getAutoRefresh().populateRefreshButton(
-                rsToolbar,
-                null,
-                ResultSetMessages.controls_resultset_viewer_action_refresh + " (" +
-                    ActionUtils.findCommandDescription(IWorkbenchCommandConstants.FILE_REFRESH, getSite(), true) + ")",
-                UIIcon.REFRESH,
-                () -> {
-                    if (!isRefreshInProgress()) {
-                        refreshData(null);
-                    }
-                }
-            );
-            getAutoRefresh().enableControls(false);
-        }
         final IMenuService menuService = getSite().getService(IMenuService.class);
 
-        // Single consolidated record-navigator toolbar (Navicat-style).
-        // Previously the status bar hosted up to five separate ToolBars (edit, nav, empty config,
-        // export+presentations, settings) which made the bottom of the result set visually noisy.
-        // We now build one ToolBarManager with the same contribution IDs, separated by Separators,
-        // so platform contributions still flow into their original slots.
+        // Single consolidated record-navigator toolbar (Navicat-style). Edit cmds (Add, Delete,
+        // Apply, Discard) plus Refresh sit in one ToolBar so the user reads them as a single
+        // 5-button group; presentation switcher, additions and Config cog flow after a separator.
         {
             ToolBarManager mainToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
 
@@ -2056,15 +2035,29 @@ public class ResultSetViewer extends Viewer
                 !ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EDIT)
             ) {
                 menuService.populateContributionManager(mainToolBarManager, TOOLBAR_EDIT_CONTRIBUTION_ID);
-                mainToolBarManager.add(new Separator());
             }
 
-            menuService.populateContributionManager(mainToolBarManager, TOOLBAR_NAVIGATION_CONTRIBUTION_ID);
+            // Refresh as the 5th button — adjacent to Discard, inside the same ToolBar widget so it
+            // doesn't get separated from the edit cmds by the presentations/config group.
+            mainToolBarManager.add(new ContributionItem() {
+                @Override
+                public void fill(ToolBar parent, int index) {
+                    getAutoRefresh().populateRefreshButton(
+                        parent,
+                        null,
+                        ResultSetMessages.controls_resultset_viewer_action_refresh + " (" +
+                            ActionUtils.findCommandDescription(IWorkbenchCommandConstants.FILE_REFRESH, getSite(), true) + ")",
+                        UIIcon.REFRESH,
+                        () -> {
+                            if (!isRefreshInProgress()) {
+                                refreshData(null);
+                            }
+                        }
+                    );
+                    getAutoRefresh().enableControls(false);
+                }
+            });
             mainToolBarManager.add(new Separator());
-
-            if (!ApplicationPolicyProvider.getInstance().isPolicyEnabled(ApplicationPolicyProvider.POLICY_DATA_EXPORT)) {
-                menuService.populateContributionManager(mainToolBarManager, TOOLBAR_EXPORT_CONTRIBUTION_ID);
-            }
 
             mainToolBarManager.add(new GroupMarker(TOOLBAR_GROUP_PRESENTATIONS));
             mainToolBarManager.add(new Separator(TOOLBAR_GROUP_ADDITIONS));

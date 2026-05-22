@@ -80,3 +80,16 @@ Tree, Table {
 Section, .View Section {
     border-color: #d7dade;
 }
+
+/* Filter panel surface — pure white, overriding the editor-wide #f8f8f8 rule above.
+   The id is set in ResultSetFilterPanel constructor via setData("org.eclipse.e4.ui.css.id", ...). */
+#navieaver-filter-panel,
+#navieaver-filter-panel Composite,
+#navieaver-filter-panel ToolBar {
+    background-color: #ffffff;
+}
+
+/* Resize sash at the bottom of the filter panel — visible gray divider so user can grab it. */
+#navieaver-filter-panel Sash {
+    background-color: #c0c0c0;
+}

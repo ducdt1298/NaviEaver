@@ -195,6 +195,21 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         layout.verticalSpacing = 1;
         setLayout(layout);
 
+        // White background at the root. INHERIT_DEFAULT (NOT INHERIT_FORCE) so widgets that
+        // intentionally set their own colour (like the resize Sash with a gray divider)
+        // keep that colour — INHERIT_FORCE would override sash.setBackground(gray) and make
+        // the sash invisible against the white surroundings.
+        // For widgets that don't explicitly setBackground (margins, gaps, ToolBar's blank
+        // area), INHERIT_DEFAULT propagates the white from `this`.
+        org.eclipse.swt.graphics.Color rootWhite = getDisplay().getSystemColor(SWT.COLOR_WHITE);
+        setBackground(rootWhite);
+        setBackgroundMode(SWT.INHERIT_DEFAULT);
+        // The editor-wide CSS rule `#org-eclipse-e4-ui-compatibility-editor Composite`
+        // forces #f8f8f8 on every Composite inside the editor — it overrides Java
+        // setBackground(white). Tag this panel with an id so e4-dbeaver_prefstyle.css can
+        // scope a #ffffff override to just this subtree.
+        setData("org.eclipse.e4.ui.css.id", "navieaver-filter-panel");
+
         // Round 3 audit v2: header now hosts just ONE prominent Filter toggle icon — the
         // breadcrumb (table name) is shown elsewhere by the entity editor, and clear / refresh
         // are reachable from the bottom toolbar and the row-level [✕] / Reset buttons.
@@ -202,6 +217,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // rather than wrapping underneath it.
         headerToolbar = new ToolBar(this, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
         headerToolbar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
+        headerToolbar.setBackground(rootWhite);
         filterToggle = new ToolItem(headerToolbar, SWT.CHECK);
         filterToggle.setImage(DBeaverIcons.getImage(UIIcon.FILTER));
         filterToggle.setText("Filter");
@@ -314,7 +330,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // Highlight color for the focused condition row. Matches the #e6f0f7 Tree/Table
         // selection accent set in e4-dbeaver_prefstyle.css so the row blends with the rest
         // of the Navicat-toned workbench instead of using the system tooltip yellow.
-        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(230, 240, 247));
+        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(204, 232, 255));
         parenColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(44, 127, 184));
         addDisposeListener(e -> {
             if (selectionBg != null && !selectionBg.isDisposed()) {
@@ -386,13 +402,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         // Drag-resize handle at the bottom of the panel — user can shrink/grow the filter area.
         // Hidden by default (same as conditionsArea); toggled together with the filter visibility.
-        resizeSash = new Sash(this, SWT.HORIZONTAL);
+        // SWT.SMOOTH → continuous Selection events during drag (no rubber-band).
+        resizeSash = new Sash(this, SWT.HORIZONTAL | SWT.SMOOTH);
         GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
-        sashGd.heightHint = 5;
+        sashGd.heightHint = 6;
         sashGd.exclude = true;
         resizeSash.setLayoutData(sashGd);
         resizeSash.setVisible(false);
         resizeSash.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_SIZENS));
+        // Visible divider color so the user can see + grab the sash.
+        resizeSash.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
         resizeSash.addListener(SWT.Selection, e -> {
             int delta = e.y - resizeSash.getBounds().y;
             if (delta == 0) {
@@ -403,12 +422,18 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             if (newHeight < MIN_FILTER_HEIGHT_PX) {
                 newHeight = MIN_FILTER_HEIGHT_PX;
             }
-            if (newHeight != cg.heightHint) {
-                cg.heightHint = newHeight;
-                layout(true, true);
-                if (getParent() != null) {
-                    getParent().layout(true, true);
-                }
+            if (newHeight == cg.heightHint) {
+                return;
+            }
+            cg.heightHint = newHeight;
+            // Cascade up to Shell — the filter panel's parent chain (ResultSetViewer.mainPanel
+            // and above) caps `this` to its preferred height; only a top-down relayout from
+            // Shell down actually applies the new preferred height.
+            // `layout(true)` without the FLUSH=true second arg keeps cached child sizes,
+            // avoiding the brief redraw glitch that can hide the sash mid-drag.
+            Shell shell = getShell();
+            if (shell != null && !shell.isDisposed()) {
+                shell.layout(true);
             }
         });
 
@@ -433,10 +458,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private void updateSashVisibility() {
         boolean show = conditionsVisible || sortVisible;
         GridData sashGd = (GridData) resizeSash.getLayoutData();
-        if (sashGd.exclude == show) {
-            sashGd.exclude = !show;
-            resizeSash.setVisible(show);
-        }
+        sashGd.exclude = !show;
+        resizeSash.setVisible(show);
     }
 
     private void moveSelected(int delta) {
