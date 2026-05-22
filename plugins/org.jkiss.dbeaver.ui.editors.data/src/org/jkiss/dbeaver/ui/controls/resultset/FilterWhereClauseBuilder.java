@@ -223,8 +223,13 @@ final class FilterWhereClauseBuilder {
                 return inListClause(columnName, attr, dataSource, rawValue, false);
             case "is not in list":
                 return inListClause(columnName, attr, dataSource, rawValue, true);
-            case "[Custom]":
-                return columnName + " " + rawValue;
+            case "[Custom]": {
+                // Trim to avoid emitting "col    " (whitespace-only rawValue passes the
+                // CommonUtils.isEmpty check above but produces malformed SQL).
+                String trimmed = rawValue.trim();
+                if (trimmed.isEmpty()) return "";
+                return columnName + " " + trimmed;
+            }
             default:
                 return "";
         }

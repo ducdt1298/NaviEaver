@@ -607,6 +607,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 }
                 conditionRows.remove(row);
                 row.dispose();
+                // If removing this row left an enclosing group empty, drop the markers too.
+                // Otherwise the UI shows orphan `(` `)` pairs with nothing inside.
+                removeEmptyGroups();
                 break;
             }
             case GROUP_OPEN: {
@@ -633,6 +636,48 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         clearContextIfDisposed();
         rebuildRowsLayout();
         reselectAfterDelete(removedIdx);
+    }
+
+    /**
+     * Drop any group whose OPEN/CLOSE markers enclose zero CONDITION rows. Called after a
+     * CONDITION row is removed — without this an inner group can become orphaned `( )`
+     * with no condition between the markers. The WHERE-clause builder already skips empty
+     * groups (markerActive is false), but they remain as visual noise. Iterate until no
+     * more empties found so we also clean up groups that became empty as a side effect of
+     * removing inner groups.
+     */
+    private void removeEmptyGroups() {
+        boolean changed;
+        do {
+            changed = false;
+            java.util.Deque<Integer> stack = new java.util.ArrayDeque<>();
+            for (int i = 0; i < conditionRows.size(); i++) {
+                ConditionRow r = conditionRows.get(i);
+                if (r.kind == RowKind.GROUP_OPEN) {
+                    stack.push(i);
+                } else if (r.kind == RowKind.GROUP_CLOSE && !stack.isEmpty()) {
+                    int openIdx = stack.pop();
+                    boolean hasCondition = false;
+                    for (int j = openIdx + 1; j < i; j++) {
+                        if (conditionRows.get(j).kind == RowKind.CONDITION) {
+                            hasCondition = true;
+                            break;
+                        }
+                    }
+                    if (!hasCondition) {
+                        ConditionRow open = conditionRows.get(openIdx);
+                        ConditionRow close = r;
+                        if (selectedRow == open || selectedRow == close) selectedRow = null;
+                        conditionRows.remove(close);
+                        close.dispose();
+                        conditionRows.remove(open);
+                        open.dispose();
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        } while (changed);
     }
 
     /** Clear {@link #contextRow} if it points to a disposed widget — defensive against stale state. */
@@ -1081,11 +1126,17 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             c.setOrderPosition(0);
             c.setOrderDescending(false);
         }
+        // Dedupe: if user picks the same column in two sort rows, the second row would
+        // silently overwrite the first via newFilter.getConstraint(attr) returning the same
+        // constraint object — losing the first row's position. Keep only the FIRST occurrence
+        // of each attribute (matches the visual order the user set).
+        java.util.Set<DBDAttributeBinding> seen = new java.util.HashSet<>();
         int pos = 1;
         for (SortRow row : sortRows) {
             if (!row.enabled.getSelection()) continue;
             DBDAttributeBinding attr = row.selectedAttr();
             if (attr == null) continue;
+            if (!seen.add(attr)) continue;
             DBDAttributeConstraint c = newFilter.getConstraint(attr);
             if (c == null) continue;
             c.setOrderPosition(pos++);

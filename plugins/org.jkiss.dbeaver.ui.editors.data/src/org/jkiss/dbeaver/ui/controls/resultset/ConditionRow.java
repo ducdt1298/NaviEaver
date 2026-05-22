@@ -364,6 +364,15 @@ class ConditionRow {
             currentValue = "";
         }
         valueLabel.setText(currentValue.isEmpty() ? "<?>" : currentValue);
+        // BETWEEN / IN list use comma as the separator between values — tooltip the convention
+        // so user doesn't accidentally type "1,000,2,000" expecting the US thousands grouping.
+        if (selectedOperator.equals("is between") || selectedOperator.equals("is not between")) {
+            valueLabel.setToolTipText("Two values separated by comma, e.g. 1000,2000 (use . for thousands)");
+        } else if (selectedOperator.equals("is in list") || selectedOperator.equals("is not in list")) {
+            valueLabel.setToolTipText("Comma-separated list, e.g. 10,20,30 (use . for thousands)");
+        } else {
+            valueLabel.setToolTipText(null);
+        }
     }
 
     void refreshColumns() {
@@ -453,6 +462,13 @@ class ConditionRow {
         org.eclipse.swt.graphics.Point sz = anchor.getSize();
         org.eclipse.swt.graphics.Point pos = anchor.toDisplay(0, sz.y);
         menu.setLocation(pos.x, pos.y);
+        // Dispose the menu after it's dismissed. Defer via asyncExec because SWT fires
+        // SWT.Hide BEFORE the item-Selection handler on Windows — disposing synchronously
+        // would kill the menu out from under its own running listener. Each click on a
+        // picker label leaks one Menu + N MenuItems otherwise.
+        menu.addListener(SWT.Hide, e -> menu.getDisplay().asyncExec(() -> {
+            if (!menu.isDisposed()) menu.dispose();
+        }));
         menu.setVisible(true);
     }
 
@@ -554,8 +570,15 @@ class ConditionRow {
         }
         currentConnector = ResultSetFilterPanel.CONNECTORS[0];
         if (connectorLabel != null) connectorLabel.setText(currentConnector);
+        // Clear negation directly instead of calling toggleNegator(), so reset() is idempotent
+        // — repeated calls skip the layout pass that toggleNegator triggers.
         if (negated) {
-            toggleNegator();
+            negated = false;
+            if (notLabel != null) {
+                ((GridData) notLabel.getLayoutData()).exclude = true;
+                notLabel.setVisible(false);
+                rowComposite.layout(true, true);
+            }
         }
     }
 

@@ -133,7 +133,9 @@ class SortRow {
     void reset() {
         enabled.setSelection(true);
         if (column.getItemCount() > 0) column.select(0);
-        descending.select(0);
+        // Preserve the user's ASC/DESC preference. reset() runs when the last sort row is
+        // "cleared" via the per-row ✕ — wiping the direction back to ASC surprises users who
+        // had deliberately picked DESC and only wanted to clear the column.
     }
 
     void updateRoleVisibility(boolean isLast, boolean canRemove) {
