@@ -346,6 +346,12 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         // Strip Eclipse-IDE menu/coolbar clusters that NaviEaver doesn't use (Window menu,
         // Search menu, Save/Cut/Copy/Paste/Undo/Redo icon row). Shortcuts still work.
         pruneWorkbenchChrome();
+
+        // setShowPerspectiveBar(false) in preWindowOpen is honored by the legacy IDE shell,
+        // but Eclipse 4's LegacyIDE addon re-injects the PerspectiveSwitcher MToolControl
+        // and the Quick Access SearchField into the top trim before we get here. Walk the
+        // e4 model and hide them.
+        hideLegacyTopTrim();
     }
 
     /**
@@ -381,6 +387,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
                     "org.eclipse.ui.workbench.edit",
                     "org.eclipse.ui.workbench.navigate",
                     "org.eclipse.ui.workbench.help",
+                    "org.eclipse.search.searchActionSet",
                 }) {
                     org.eclipse.jface.action.IContributionItem item = coolBar.find(id);
                     if (item != null) coolBar.remove(item);
@@ -429,6 +436,78 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         } catch (Throwable e) {
             log.debug("Could not hide bottom trim: " + e.getMessage());
         }
+    }
+
+    /**
+     * Walk the e4 application model and force-hide the legacy IDE trim controls that
+     * Eclipse 4 re-injects despite preWindowOpen settings: the PerspectiveSwitcher
+     * (top-right "DBeaver" tab + "Open Perspective" pulldown) and the Quick Access
+     * SearchField (the "Access commands and other items" text input).
+     * <p>
+     * Eclipse 4 sometimes finishes wiring these MToolControls after postWindowOpen, so
+     * the actual hide is dispatched via {@link UIUtils#asyncExec} and re-run on the next
+     * UI tick — that way we sweep up controls added by perspective listeners as well.
+     * In addition to flipping {@code toBeRendered}/{@code visible} we also detach the
+     * element from its parent container, which is what actually removes the widget on
+     * stubborn legacy contributions where {@code setToBeRendered(false)} alone leaves
+     * the SWT control on screen.
+     */
+    private void hideLegacyTopTrim() {
+        Runnable sweep = () -> {
+            try {
+                IWorkbenchWindow window = getWindowConfigurer().getWindow();
+                if (!(window instanceof org.eclipse.ui.internal.WorkbenchWindow wbWindow)) return;
+                org.eclipse.e4.ui.workbench.modeling.EModelService modelService =
+                    wbWindow.getService(org.eclipse.e4.ui.workbench.modeling.EModelService.class);
+                if (modelService == null) return;
+                org.eclipse.e4.ui.model.application.ui.basic.MWindow model = wbWindow.getModel();
+                if (model == null) return;
+                // Cast a wide net — perspective bar can show up as MToolControl, MToolBar,
+                // MTrimBar, or even a generic MUIElement depending on Eclipse version /
+                // contribution mechanism. Match on elementId/URI substrings.
+                java.util.List<org.eclipse.e4.ui.model.application.ui.MUIElement> elements =
+                    modelService.findElements(model, null, org.eclipse.e4.ui.model.application.ui.MUIElement.class);
+                for (org.eclipse.e4.ui.model.application.ui.MUIElement el : elements) {
+                    String eid = el.getElementId();
+                    String eidLower = eid == null ? "" : eid.toLowerCase();
+                    String uriLower = "";
+                    if (el instanceof org.eclipse.e4.ui.model.application.ui.menu.MToolControl tc) {
+                        String uri = tc.getContributionURI();
+                        if (uri != null) uriLower = uri.toLowerCase();
+                    }
+                    boolean shouldHide =
+                        uriLower.contains("perspectiveswitcher") ||
+                        uriLower.contains("perspectivespacer") ||
+                        uriLower.contains("perspectivebar") ||
+                        eidLower.contains("perspective") ||
+                        uriLower.contains("quickaccess") ||
+                        uriLower.contains("searchfield") ||
+                        eidLower.contains("searchfield") ||
+                        eidLower.contains("quickaccess");
+                    // Don't blow away the workbench's own MPerspectiveStack / MPerspective
+                    // (those are content, not chrome) or actual editor MPart instances.
+                    if (el instanceof org.eclipse.e4.ui.model.application.ui.advanced.MPerspective
+                        || el instanceof org.eclipse.e4.ui.model.application.ui.advanced.MPerspectiveStack
+                        || el instanceof org.eclipse.e4.ui.model.application.ui.basic.MPart) {
+                        continue;
+                    }
+                    if (shouldHide) {
+                        el.setToBeRendered(false);
+                        el.setVisible(false);
+                        org.eclipse.e4.ui.model.application.ui.MElementContainer<?> parent = el.getParent();
+                        if (parent != null) {
+                            parent.getChildren().remove(el);
+                        }
+                    }
+                }
+            } catch (Throwable e) {
+                log.debug("Could not hide legacy top trim: " + e.getMessage());
+            }
+        };
+        // Run once synchronously to catch elements already in the model, then again on
+        // the next UI tick to sweep up anything Eclipse adds after postWindowOpen.
+        sweep.run();
+        UIUtils.asyncExec(sweep);
     }
 
     private void hideViewOnce(String viewId, String prefKey, String label) {

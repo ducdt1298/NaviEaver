@@ -220,19 +220,6 @@
             </menu>
         </menuContribution>
 
-        <menuContribution allPopups="false" locationURI="toolbar:dbeaver-tools?after=additions">
-            <separator name="tasks" visible="false"/>
-            <command commandId="org.eclipse.ui.views.showView" icon="icons/task_list.svg" label="%view.tasks.title" style="pulldown" id="org.jkiss.dbeaver.menu.tasks">
-                <parameter name="org.eclipse.ui.views.showView.viewId" value="org.jkiss.dbeaver.tasks"/>
-                <visibleWhen>
-                    <and>
-                        <test property="org.jkiss.dbeaver.core.global.ui.hasPermission" value="database-developer"/>
-                        <reference definitionId="DBeaverPerspectiveActive"/>
-                    </and>
-                </visibleWhen>
-            </command>
-        </menuContribution>
-
         <menuContribution allPopups="false" locationURI="menu:dataSourceMenu?after=tools">
             <menu id="org.jkiss.dbeaver.menu.tasks" label="%menu.database.tasks.label"  icon="icons/task_list.svg"/>
             <visibleWhen>

@@ -57,12 +57,10 @@ import org.jkiss.dbeaver.ui.navigator.project.ProjectExplorerView;
 import org.jkiss.dbeaver.ui.navigator.project.ProjectNavigatorView;
 import org.jkiss.dbeaver.ui.preferences.PrefPageDatabaseUserInterface;
 import org.jkiss.utils.ArrayUtils;
-import org.jkiss.utils.BeanUtils;
 import org.jkiss.utils.CommonUtils;
 import org.jkiss.utils.StandardConstants;
 import org.osgi.framework.Bundle;
 
-import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -96,7 +94,10 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
         //"org.eclipse.ui.actionSet.openFiles", //$NON-NLS-1$
         "org.eclipse.ui.edit.text.actionSet.annotationNavigation", //$NON-NLS-1$
         //"org.eclipse.ui.NavigateActionSet", //$NON-NLS-1$
-        //"org.eclipse.search.searchActionSet" //$NON-NLS-1$
+        "org.eclipse.search.searchActionSet", //$NON-NLS-1$
+        // NaviEaver only ships one perspective (DBeaver), so neither the perspective-shortcut
+        // action set nor the "Open Perspective" menu entries are useful.
+        "org.eclipse.ui.OpenPerspectiveActionSet", //$NON-NLS-1$
         "org.eclipse.mylyn.tasks.ui.navigation",
 
         // Disable files actionset to redefine OpenLocalFileAction
@@ -109,47 +110,11 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
         IActionSetDescriptor[] actionSets = asr.getActionSets();
 
         for (IActionSetDescriptor actionSet : actionSets) {
-            if ("org.eclipse.search.searchActionSet".equals(actionSet.getId())) {
-                patchSearchIcons(actionSet);
-            } else {
-                if (ArrayUtils.contains(REDUNTANT_ACTIONS_SETS, actionSet.getId())) {
-                    log.trace("Disable Eclipse action set '" + actionSet.getId() + "'");
-                    IExtension ext = actionSet.getConfigurationElement().getDeclaringExtension();
-                    asr.removeExtension(ext, new Object[]{actionSet});
-                }
+            if (ArrayUtils.contains(REDUNTANT_ACTIONS_SETS, actionSet.getId())) {
+                log.trace("Disable Eclipse action set '" + actionSet.getId() + "'");
+                IExtension ext = actionSet.getConfigurationElement().getDeclaringExtension();
+                asr.removeExtension(ext, new Object[]{actionSet});
             }
-        }
-    }
-
-    private void patchSearchIcons(IActionSetDescriptor actionSet) {
-        // Patch search icons. Directly change icon reference in config registry
-        // FIXME: This is a very dirty hack but I didn't find any better way to patch search action icons
-        for (IConfigurationElement searchActionItem : actionSet.getConfigurationElement().getChildren()) {
-            String saId = searchActionItem.getAttribute("id");
-            if ("org.eclipse.search.OpenSearchDialog".equals(saId) || "org.eclipse.search.OpenSearchDialogPage".equals(saId)) {
-                patchActionSetIcon(searchActionItem, "platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/search.svg");
-            } else if ("org.eclipse.search.OpenFileSearchPage".equals(saId)) {
-                patchActionSetIcon(searchActionItem, UIIcon.FIND_TEXT.getLocation());
-            }
-        }
-    }
-
-    private void patchActionSetIcon(IConfigurationElement searchActionItem, String iconPath) {
-        try {
-            Object cfgElement = BeanUtils.invokeObjectDeclaredMethod(searchActionItem, "getConfigurationElement", new Class[0], new Object[0]);
-            if (cfgElement  != null) {
-                Field pavField = cfgElement.getClass().getDeclaredField("propertiesAndValue");
-                pavField.setAccessible(true);
-                String[] pav = (String[]) pavField.get(cfgElement);
-                for (int i = 0; i < pav.length; i += 2) {
-                    if (pav[i].equals("icon")) {
-                        pav[i + 1] = iconPath;
-                    }
-                }
-            }
-        } catch (Throwable e) {
-            // ignore
-            log.debug("Failed to patch search actions", e);
         }
     }
 

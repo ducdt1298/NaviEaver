@@ -496,15 +496,6 @@
                     </visibleWhen>
                 </command>
                 <separator name="connection-tools" visible="true"/>
-                <command commandId="org.jkiss.dbeaver.core.connect">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.toolbar.general.visible"/></visibleWhen>
-                </command>
-                <command commandId="org.jkiss.dbeaver.core.invalidate">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.toolbar.general.visible"/></visibleWhen>
-                </command>
-                <command commandId="org.jkiss.dbeaver.core.disconnect">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.toolbar.general.visible"/></visibleWhen>
-                </command>
                 <command commandId="org.jkiss.dbeaver.core.connection.synchronize">
                     <visibleWhen>
                         <and>
@@ -516,41 +507,6 @@
                 <separator name="sql_tools" visible="true"/>
                 <separator name="additions" visible="false"/>
             </toolbar>
-            <toolbar id="dbeaver-transactions" label="%toolbar.dbeaver-transactions.label">
-                <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                <command commandId="org.jkiss.dbeaver.core.commit" id="org.jkiss.dbeaver.core.commit.menu" style="pulldown" mode="FORCE_TEXT">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                </command>
-                <command commandId="org.jkiss.dbeaver.core.rollback" id="org.jkiss.dbeaver.core.rollback.menu" style="pulldown" mode="FORCE_TEXT">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                </command>
-                <command
-                      commandId="org.jkiss.dbeaver.core.txn.autocommit"
-                      icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/sql/txn_auto.svg"
-                      id="org.jkiss.dbeaver.core.menu.txn"
-                      style="pulldown"
-                      tooltip="%command.org.jkiss.dbeaver.core.txn.autocommit.description">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                </command>
-                <separator name="additions" visible="false"/>
-            </toolbar>
-
-            <toolbar id="dbeaver-transaction-monitor" label="%toolbar.dbeaver-transaction-monitor.label">
-                <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                <control class="org.jkiss.dbeaver.ui.controls.txn.TransactionMonitorToolbar$ToolbarContribution" id="Transaction monitor toolbar">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                </control>
-                <command
-                      commandId="org.jkiss.dbeaver.core.txn.log"
-                      id="org.jkiss.dbeaver.core.menu.txn.log"
-                      style="pulldown">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                </command>
-                <command commandId="org.jkiss.dbeaver.core.connection.readonly" style="toggle">
-                    <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.toolbar.general.visible"/></visibleWhen>
-                </command>
-            </toolbar>
-
 <!--
             <toolbar id="dbeaver-edit" label="%toolbar.dbeaver-edit.label">
                 <command commandId="org.eclipse.ui.file.save"/>
@@ -560,35 +516,6 @@
                 <command commandId="org.eclipse.ui.file.refresh"/>
             </toolbar>
 -->
-
-            <toolbar id="dbeaver-connection-selector" label="%toolbar.dbeaver-datasource-selector.label">
-                <visibleWhen><reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/></visibleWhen>
-                <command
-                    commandId="org.jkiss.dbeaver.ui.tools.select.connection"
-                    id="org.jkiss.dbeaver.core.menu.select.connection"
-                    style="pulldown"
-                    mode="FORCE_TEXT">
-                    <visibleWhen>
-                        <reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/>
-                    </visibleWhen>
-                </command>
-                <command
-                    commandId="org.jkiss.dbeaver.ui.tools.select.schema"
-                    id="org.jkiss.dbeaver.core.menu.select.schema"
-                    style="pulldown"
-                    mode="FORCE_TEXT">
-                    <visibleWhen>
-                        <and>
-                            <reference definitionId="org.jkiss.dbeaver.core.ui.datasource.editor"/>
-                            <with variable="activeEditor">
-                                <adapt type="org.jkiss.dbeaver.model.DBPDataSourceContainer">
-                                    <test property="org.jkiss.dbeaver.core.datasourceContainer.supportsSchemas"/>
-                                </adapt>
-                            </with>
-                        </and></visibleWhen>
-                </command>
-                <separator name="additions" visible="false"/>
-            </toolbar>
 
         </menuContribution>
 

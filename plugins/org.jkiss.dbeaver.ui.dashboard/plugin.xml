@@ -104,18 +104,6 @@
 
     <extension point="org.eclipse.ui.menus">
 
-        <menuContribution allPopups="false" locationURI="toolbar:dbeaver-tools?after=additions">
-            <separator name="dashboard" visible="true"/>
-            <command commandId="org.jkiss.dbeaver.ui.dashboard.open" style="pulldown" id="org.jkiss.dbeaver.menu.dashboards">
-                <visibleWhen>
-                    <and>
-                        <test property="org.jkiss.dbeaver.core.global.ui.hasPermission" value="database-developer"/>
-                        <reference definitionId="DBeaverPerspectiveActive"/>
-                    </and>
-                </visibleWhen>
-            </command>
-        </menuContribution>
-
         <menuContribution allPopups="false" locationURI="menu:dataSourceMenu?after=tools">
             <command commandId="org.jkiss.dbeaver.ui.dashboard.open">
                 <visibleWhen checkEnabled="true"><test property="org.jkiss.dbeaver.core.global.ui.hasPermission" value="database-developer"/></visibleWhen>
