@@ -109,16 +109,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     // generous enough to read at-a-glance, tight enough to keep the panel compact.
     private static final int INDENT_PX = 16;
 
-    // Fixed width of the content zone (enabled + column + operator + value + connector).
-    // Locking this width keeps the trailing [+] [()+] [✕] cluster at the same X across every
-    // row regardless of depth or kind. Depth indent is rendered as a GridLayout.marginLeft
-    // INSIDE this fixed-width box (children get squeezed slightly for deeply nested rows).
-    private static final int CONTENT_WIDTH_PX = 540;
-
     // Default fixed height of the conditions area when the user toggles Filter on.
     // The area scrolls vertically when content exceeds this height; the user can also drag
     // the Sash at the bottom of the panel to grow / shrink it (down to the MIN below).
-    private static final int DEFAULT_FILTER_HEIGHT_PX = 200;
+    private static final int DEFAULT_FILTER_HEIGHT_PX = 135;
     private static final int MIN_FILTER_HEIGHT_PX = 80;
 
     /**
@@ -158,6 +152,18 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private org.eclipse.swt.graphics.Color selectionBg;
     private org.eclipse.swt.graphics.Color defaultBg;
     private org.eclipse.swt.graphics.Color parenColor;
+
+    // Right-click context menu shared by every condition row; contextRow tracks the row
+    // the user right-clicked on so each MenuItem handler operates on the right target.
+    @Nullable private Menu rowMenu;
+    @Nullable private ConditionRow contextRow;
+    private MenuItem mInsert;
+    private MenuItem mDelete;
+    private MenuItem mDeleteBracket;
+    private MenuItem mDeleteBracketAndConditions;
+    private MenuItem mClearAll;
+    private MenuItem mGroupWithBracket;
+    private MenuItem mToggleNegator;
 
     private void selectRow(@NotNull ConditionRow row) {
         if (selectedRow == row) {
@@ -212,7 +218,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
         // Conditions area — hidden by default. Toggling the Filter button shows it with a
         // fixed initial height (the user can drag the Sash at the bottom to resize).
+        org.eclipse.swt.graphics.Color whiteEarly = getDisplay().getSystemColor(SWT.COLOR_WHITE);
         conditionsArea = new Composite(this, SWT.NONE);
+        conditionsArea.setBackgroundMode(SWT.INHERIT_FORCE);
+        conditionsArea.setBackground(whiteEarly);
         GridData condGd = new GridData(SWT.FILL, SWT.FILL, true, true);
         condGd.exclude = true;
         condGd.heightHint = DEFAULT_FILTER_HEIGHT_PX;
@@ -235,7 +244,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         rowsScroll.setBackground(white);
 
         rowsHost = new Composite(rowsScroll, SWT.NONE);
-        rowsHost.setBackgroundMode(SWT.INHERIT_DEFAULT);
+        // INHERIT_FORCE so every descendant Composite (rowComposite + any sub-composites) gets
+        // the white background — INHERIT_DEFAULT only cascades one level on some platforms.
+        rowsHost.setBackgroundMode(SWT.INHERIT_FORCE);
         rowsHost.setBackground(white);
         // One column — each condition/marker row is hosted as a single Composite child
         // whose horizontalIndent encodes its group depth.
@@ -247,10 +258,15 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         rowsHost.setLayout(rowsLayout);
         rowsScroll.setContent(rowsHost);
 
+        // Build the shared right-click context menu BEFORE the first row is created so the
+        // ConditionRow constructor can attach it via attachContextMenu().
+        createRowMenu();
+
         // Footer — left-aligned cluster: [↑] [↓] [✓ Apply]
         // Reset has been removed: the per-row ✕ button + the "is null/not null" operators
         // cover the same use case, so a dedicated Reset just adds visual noise.
         footerRow = new Composite(conditionsArea, SWT.NONE);
+        footerRow.setBackground(whiteEarly);
         footerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
         GridLayout footerLayout = new GridLayout(4, false);
         footerLayout.marginWidth = 0;
@@ -545,9 +561,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
      */
     private void rebuildRowsLayout() {
         int n = conditionRows.size();
-        // 1. Depth recalculation: scan once, track open-paren count. Indent applies INSIDE
-        //    contentComposite (via the GridLayout.marginLeft), keeping the trailing button
-        //    cluster pinned at a constant X across every row.
+        // 1. Depth recalculation: scan once, track open-paren count. Indent applies as the
+        //    row's GridLayout.marginLeft so deeper-nested rows shift right naturally.
         int depth = 0;
         for (ConditionRow row : conditionRows) {
             switch (row.kind) {
@@ -563,21 +578,18 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                     row.depth = depth;
                     break;
             }
-            GridLayout layout = (GridLayout) row.contentComposite.getLayout();
+            GridLayout layout = (GridLayout) row.rowComposite.getLayout();
             layout.marginLeft = row.depth * INDENT_PX;
         }
-        // 2. Visibility — connector elision + remove-button gating.
-        boolean canRemove = countConditions() > 1 || hasAnyGroupMarker();
+        // 2. Visibility — connector elision only (no removeBtn any more).
         for (int i = 0; i < n; i++) {
             ConditionRow row = conditionRows.get(i);
             boolean isLast = (i == n - 1);
             boolean nextIsClose = (i + 1 < n && conditionRows.get(i + 1).kind == RowKind.GROUP_CLOSE);
-            row.updateRoleVisibility(isLast, nextIsClose, canRemove);
+            row.updateRoleVisibility(isLast, nextIsClose);
         }
         rowsHost.layout(true, true);
         // 3. Update the ScrolledComposite minSize so scrollbars appear when content overflows.
-        //    The viewport height is fixed by conditionsArea.heightHint (resizable via the Sash);
-        //    rowsScroll fills that vertically and scrolls when rows pile up beyond.
         Point pref = rowsHost.computeSize(SWT.DEFAULT, SWT.DEFAULT);
         rowsScroll.setMinSize(pref);
         getParent().getParent().layout(true, true);
@@ -588,6 +600,120 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             if (r.kind != RowKind.CONDITION) return true;
         }
         return false;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Right-click context menu — items mirror Navicat's filter editor menu.
+    // ---------------------------------------------------------------------------------------
+
+    private void createRowMenu() {
+        rowMenu = new Menu(rowsHost);
+
+        mInsert = new MenuItem(rowMenu, SWT.PUSH);
+        mInsert.setText("Insert");
+        mInsert.addListener(SWT.Selection, e -> {
+            if (contextRow != null) addConditionRow(contextRow);
+        });
+
+        new MenuItem(rowMenu, SWT.SEPARATOR);
+
+        mDelete = new MenuItem(rowMenu, SWT.PUSH);
+        mDelete.setText("Delete");
+        mDelete.addListener(SWT.Selection, e -> {
+            if (contextRow != null) removeConditionRow(contextRow);
+        });
+
+        mDeleteBracket = new MenuItem(rowMenu, SWT.PUSH);
+        mDeleteBracket.setText("Delete Bracket");
+        mDeleteBracket.addListener(SWT.Selection, e -> {
+            if (contextRow != null) unwrapGroup(contextRow);
+        });
+
+        mDeleteBracketAndConditions = new MenuItem(rowMenu, SWT.PUSH);
+        mDeleteBracketAndConditions.setText("Delete Bracket and Conditions");
+        mDeleteBracketAndConditions.addListener(SWT.Selection, e -> {
+            if (contextRow != null) removeGroupCascade(contextRow);
+        });
+
+        new MenuItem(rowMenu, SWT.SEPARATOR);
+
+        mClearAll = new MenuItem(rowMenu, SWT.PUSH);
+        mClearAll.setText("Clear All");
+        mClearAll.addListener(SWT.Selection, e -> clearAllConditions());
+
+        new MenuItem(rowMenu, SWT.SEPARATOR);
+
+        mGroupWithBracket = new MenuItem(rowMenu, SWT.PUSH);
+        mGroupWithBracket.setText("Group with Bracket");
+        mGroupWithBracket.addListener(SWT.Selection, e -> {
+            if (contextRow != null) wrapInGroup(contextRow);
+        });
+
+        mToggleNegator = new MenuItem(rowMenu, SWT.PUSH);
+        mToggleNegator.setText("Toggle Negator");
+        mToggleNegator.addListener(SWT.Selection, e -> {
+            if (contextRow != null) contextRow.toggleNegator();
+        });
+
+        rowMenu.addListener(SWT.Show, e -> updateMenuItemEnablement());
+    }
+
+    private void updateMenuItemEnablement() {
+        boolean haveContext = contextRow != null;
+        boolean isCondition = haveContext && contextRow.kind == RowKind.CONDITION;
+        boolean isBracket = haveContext && contextRow.kind != RowKind.CONDITION;
+        mInsert.setEnabled(haveContext);
+        mDelete.setEnabled(isCondition && countConditions() > 1);
+        mDeleteBracket.setEnabled(isBracket);
+        mDeleteBracketAndConditions.setEnabled(isBracket);
+        mClearAll.setEnabled(!conditionRows.isEmpty());
+        mGroupWithBracket.setEnabled(isCondition);
+        mToggleNegator.setEnabled(isCondition);
+    }
+
+    /** Delete the OPEN/CLOSE markers around a group, KEEP the conditions inside (ungroup). */
+    private void unwrapGroup(@NotNull ConditionRow marker) {
+        if (marker.kind == RowKind.CONDITION) return;
+        ConditionRow open = marker.kind == RowKind.GROUP_OPEN ? marker : marker.pairedOpen;
+        ConditionRow close = marker.kind == RowKind.GROUP_CLOSE ? marker : marker.pairedClose;
+        if (open == null || close == null) return;
+        if (selectedRow == open || selectedRow == close) selectedRow = null;
+        conditionRows.remove(open); open.dispose();
+        conditionRows.remove(close); close.dispose();
+        rebuildRowsLayout();
+    }
+
+    /** Cascade-remove the OPEN/CLOSE markers AND every row between them. */
+    private void removeGroupCascade(@NotNull ConditionRow marker) {
+        if (marker.kind == RowKind.CONDITION) return;
+        ConditionRow open = marker.kind == RowKind.GROUP_OPEN ? marker : marker.pairedOpen;
+        ConditionRow close = marker.kind == RowKind.GROUP_CLOSE ? marker : marker.pairedClose;
+        if (open == null || close == null) return;
+        int openIdx = conditionRows.indexOf(open);
+        int closeIdx = conditionRows.indexOf(close);
+        if (openIdx < 0 || closeIdx < openIdx) return;
+        List<ConditionRow> toRemove = new ArrayList<>(conditionRows.subList(openIdx, closeIdx + 1));
+        for (ConditionRow r : toRemove) {
+            if (selectedRow == r) selectedRow = null;
+            conditionRows.remove(r);
+            r.dispose();
+        }
+        if (countConditions() == 0) {
+            addConditionRow(null);
+        } else {
+            rebuildRowsLayout();
+        }
+    }
+
+    /** Dispose every row and start over with a single empty CONDITION row. */
+    private void clearAllConditions() {
+        for (ConditionRow r : new ArrayList<>(conditionRows)) {
+            r.dispose();
+        }
+        conditionRows.clear();
+        selectedRow = null;
+        contextRow = null;
+        addConditionRow(null);
     }
 
     private void showFilterSqlDialog() {
@@ -656,13 +782,32 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 pair[i] = o;
             }
         }
+        // Pre-pass 1.5: walk the rows tracking whether the surrounding brackets are disabled
+        // (via the bracket's `enabled` checkbox). A condition inside a disabled OPEN is inactive
+        // regardless of its own enabled state.
+        boolean[] inDisabledGroup = new boolean[n];
+        Deque<Boolean> disabledStack = new ArrayDeque<>();
+        for (int i = 0; i < n; i++) {
+            ConditionRow row = conditionRows.get(i);
+            if (row.kind == RowKind.GROUP_OPEN) {
+                boolean parentDisabled = !disabledStack.isEmpty() && disabledStack.peek();
+                boolean thisDisabled = !row.enabled.getSelection() || parentDisabled;
+                disabledStack.push(thisDisabled);
+            } else if (row.kind == RowKind.GROUP_CLOSE) {
+                if (!disabledStack.isEmpty()) disabledStack.pop();
+            } else if (!disabledStack.isEmpty() && disabledStack.peek()) {
+                inDisabledGroup[i] = true;
+            }
+        }
+
         // Pre-pass 2: compute fragment + activity for each CONDITION row.
         boolean[] conditionActive = new boolean[n];
         String[] fragments = new String[n];
         for (int i = 0; i < n; i++) {
             ConditionRow row = conditionRows.get(i);
             if (row.kind != RowKind.CONDITION) continue;
-            if (row.enabled == null || !row.enabled.getSelection() || row.selectedAttr() == null) continue;
+            if (inDisabledGroup[i]) continue;
+            if (!row.enabled.getSelection() || row.selectedAttr() == null) continue;
             String frag = row.buildFragment(dataSource);
             if (CommonUtils.isEmpty(frag)) continue;
             conditionActive[i] = true;
@@ -703,7 +848,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 case GROUP_CLOSE:
                     if (!markerActive[i]) continue;
                     sb.append(')');
-                    pendingConnector = row.connector == null ? null : row.connector.getText();
+                    pendingConnector = row.currentConnector;
                     justOpened = false;
                     break;
                 case CONDITION:
@@ -712,7 +857,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                         sb.append(' ').append(pendingConnector).append(' ');
                     }
                     sb.append(fragments[i]);
-                    pendingConnector = row.connector.getText();
+                    pendingConnector = row.currentConnector;
                     justOpened = false;
                     break;
             }
@@ -781,12 +926,14 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     /**
      * A row in the condition list. Three kinds exist:
      * <ul>
-     *   <li>{@link RowKind#CONDITION} — full editor (enable, column, operator, value, connector, +, (), ✕)</li>
-     *   <li>{@link RowKind#GROUP_OPEN} — opens a `( …` group; renders `(` label + connector + ✕</li>
-     *   <li>{@link RowKind#GROUP_CLOSE} — closes the group; renders `)` label + connector + ✕</li>
+     *   <li>{@link RowKind#CONDITION} — full editor (enabled, NOT-label, column, op, value, connector, +, ()+)</li>
+     *   <li>{@link RowKind#GROUP_OPEN} — opens a `( …` group; renders only enabled checkbox + `(` label</li>
+     *   <li>{@link RowKind#GROUP_CLOSE} — closes the group; enabled + `)` + connector + `+` + `()+`</li>
      * </ul>
-     * Each row owns a single {@link #rowComposite} so {@link #rebuildRowsLayout} can drive
-     * indentation via {@code horizontalIndent}.
+     * Widgets sit inline in a single GridLayout per row — no fixed-column trailing zone any more.
+     * Depth indent is applied as the row's GridLayout.marginLeft so deeply nested rows shift
+     * right naturally. Row width is whatever its content needs; the ScrolledComposite handles
+     * horizontal overflow.
      */
     private class ConditionRow {
 
@@ -798,102 +945,133 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         ConditionRow pairedOpen;    // GROUP_CLOSE → its GROUP_OPEN
 
         final Composite rowComposite;
-        // Content (left zone): all editor widgets. Indented per group depth.
-        final Composite contentComposite;
-        // Trailing (right zone): the 3 row buttons. Right-anchored so columns align across rows.
-        final Composite trailingComposite;
 
-        // CONDITION-only widgets — null on marker rows.
-        @Nullable private final Button enabled;
-        @Nullable private final Combo column;
-        @Nullable private final Combo operator;
-        @Nullable private final Text value;
+        // Enabled checkbox lives on EVERY kind now — unchecking a bracket disables the whole
+        // group (see disabled-group pre-pass in {@link #buildWhereClause}).
+        private final Button enabled;
 
-        // Marker-only widget — null on CONDITION rows.
+        // "NOT" indicator for negated conditions. Hidden + excluded from layout by default;
+        // toggled visible via the right-click "Toggle Negator" menu item.
+        @Nullable private final Label notLabel;
+
+        // Read-only LABEL widgets — clicking each opens a popup picker / editor.
+        // CONDITION-only labels (null on marker rows).
+        @Nullable private final Label columnLabel;
+        @Nullable private final Label operatorLabel;
+        @Nullable private final Label valueLabel;
+
+        // Marker-only widget — null on CONDITION.
         @Nullable private final Label parenLabel;
 
-        // Connector exists on CONDITION + GROUP_CLOSE (the close row owns the connector that
-        // joins the whole group to whatever follows it). GROUP_OPEN has none.
-        @Nullable private final Combo connector;
+        // Connector label — exists on CONDITION + GROUP_CLOSE; null on GROUP_OPEN.
+        @Nullable private final Label connectorLabel;
 
-        // Trailing buttons — always created on every kind so cells line up; visibility toggled
-        // by {@link #updateRoleVisibility}.
-        private final Button addBtn;
-        private final Button groupBtn;
-        private final Button removeBtn;
+        // String state held outside SWT widgets (since the widgets are now read-only labels).
+        @Nullable private String selectedColumnName;
+        @NotNull private String selectedOperator = OPERATORS[DEFAULT_OPERATOR_INDEX];
+        @NotNull private String currentValue = "";
+        @NotNull private String currentConnector = CONNECTORS[0];
+
+        // Inline trailing buttons — null on GROUP_OPEN. No more fixed-X alignment; they sit
+        // immediately after the connector / paren content.
+        @Nullable private final Button addBtn;
+        @Nullable private final Button groupBtn;
+
+        // Whether this row is wrapped in NOT(...) in the WHERE clause. Toggled via menu.
+        boolean negated = false;
+
+        // Guard to prevent infinite recursion when syncing the paired bracket's checkbox.
+        private boolean syncingPaired = false;
 
         ConditionRow(@NotNull Composite parent, @NotNull RowKind kind) {
             this.kind = kind;
+            org.eclipse.swt.graphics.Color white = getDisplay().getSystemColor(SWT.COLOR_WHITE);
+
             rowComposite = new Composite(parent, SWT.NONE);
+            rowComposite.setBackground(white);
             rowComposite.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-            // 2-zone layout: content (grabs space, indent applied here) + trailing buttons (anchored right).
-            GridLayout rowLayout = new GridLayout(2, false);
+
+            // Per-kind column count: CONDITION has 8 cells (with one for NOT-label),
+            // GROUP_OPEN has 2 (checkbox + `(`), GROUP_CLOSE has 5 (checkbox + `)` + connector + + + ()+).
+            int numCols;
+            switch (kind) {
+                case CONDITION:    numCols = 8; break;
+                case GROUP_OPEN:   numCols = 2; break;
+                case GROUP_CLOSE:  numCols = 5; break;
+                default:           throw new IllegalStateException("unknown kind: " + kind);
+            }
+            GridLayout rowLayout = new GridLayout(numCols, false);
             rowLayout.marginHeight = 0;
             rowLayout.marginWidth = 0;
             rowLayout.horizontalSpacing = 4;
             rowLayout.verticalSpacing = 0;
             rowComposite.setLayout(rowLayout);
 
-            // --- LEFT ZONE: content composite ---
-            // Fixed widthHint (no grab) so the trailing button cluster sits at a constant X
-            // across every row, rather than being shoved against the panel's right edge.
-            // Per-row depth indent is applied via contentComposite's INTERNAL GridLayout.marginLeft
-            // (in rebuildRowsLayout) — that shifts content inside the fixed-width box without
-            // changing the box's outer width.
-            contentComposite = new Composite(rowComposite, SWT.NONE);
-            GridData contentGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
-            contentGd.widthHint = CONTENT_WIDTH_PX;
-            contentComposite.setLayoutData(contentGd);
-            GridLayout contentLayout;
-            switch (kind) {
-                case CONDITION:    contentLayout = new GridLayout(5, false); break;
-                case GROUP_OPEN:   contentLayout = new GridLayout(1, false); break;
-                case GROUP_CLOSE:  contentLayout = new GridLayout(2, false); break;
-                default:           throw new IllegalStateException("unknown kind: " + kind);
-            }
-            contentLayout.marginHeight = 0;
-            contentLayout.marginWidth = 0;
-            contentLayout.horizontalSpacing = 2;
-            contentLayout.verticalSpacing = 0;
-            contentComposite.setLayout(contentLayout);
+            // 1. Enabled checkbox — on every kind, leftmost cell.
+            enabled = new Button(rowComposite, SWT.CHECK);
+            enabled.setSelection(true);
+            enabled.setBackground(white);
+            enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
 
+            // 2. NOT label (only CONDITION). Excluded from layout when not negated.
             if (kind == RowKind.CONDITION) {
-                enabled = new Button(contentComposite, SWT.CHECK);
-                enabled.setSelection(true);
-                enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
+                notLabel = new Label(rowComposite, SWT.NONE);
+                notLabel.setText("NOT");
+                notLabel.setForeground(getDisplay().getSystemColor(SWT.COLOR_RED));
+                notLabel.setBackground(white);
+                GridData notGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+                notGd.exclude = true;
+                notLabel.setLayoutData(notGd);
+                notLabel.setVisible(false);
+            } else {
+                notLabel = null;
+            }
 
-                column = new Combo(contentComposite, SWT.READ_ONLY | SWT.DROP_DOWN);
-                GridData columnGd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
-                columnGd.widthHint = 120;
-                column.setLayoutData(columnGd);
+            // 3. Kind-specific content widgets — all Labels, clickable to open popup pickers.
+            org.eclipse.swt.graphics.Cursor handCursor = getDisplay().getSystemCursor(SWT.CURSOR_HAND);
+            if (kind == RowKind.CONDITION) {
+                columnLabel = new Label(rowComposite, SWT.NONE);
+                columnLabel.setBackground(white);
+                columnLabel.setForeground(getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE));
+                columnLabel.setCursor(handCursor);
+                GridData columnGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+                columnLabel.setLayoutData(columnGd);
                 refreshColumns();
+                columnLabel.addListener(SWT.MouseDown, e -> {
+                    if (e.button == 1) openColumnPicker();
+                });
 
-                operator = new Combo(contentComposite, SWT.READ_ONLY | SWT.DROP_DOWN);
-                for (String op : OPERATORS) {
-                    operator.add(op);
-                }
-                operator.select(DEFAULT_OPERATOR_INDEX);
-                GridData operatorGd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
-                operatorGd.widthHint = 140;
-                operator.setLayoutData(operatorGd);
-                operator.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> updateValueEnablement()));
+                operatorLabel = new Label(rowComposite, SWT.NONE);
+                operatorLabel.setBackground(white);
+                operatorLabel.setText(selectedOperator);
+                operatorLabel.setCursor(handCursor);
+                GridData operatorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+                operatorLabel.setLayoutData(operatorGd);
+                operatorLabel.addListener(SWT.MouseDown, e -> {
+                    if (e.button == 1) openOperatorPicker();
+                });
 
-                value = new Text(contentComposite, SWT.BORDER);
-                value.setMessage("<?>");
-                GridData valueGd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
-                valueGd.widthHint = 180;
-                value.setLayoutData(valueGd);
+                valueLabel = new Label(rowComposite, SWT.NONE);
+                valueLabel.setBackground(white);
+                valueLabel.setForeground(getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
+                valueLabel.setText("<?>");
+                valueLabel.setCursor(handCursor);
+                GridData valueGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+                valueLabel.setLayoutData(valueGd);
+                valueLabel.addListener(SWT.MouseDown, e -> {
+                    if (e.button == 1) openValueEditor();
+                });
 
                 parenLabel = null;
+                updateValueLabelEnabled();
             } else {
-                enabled = null;
-                column = null;
-                operator = null;
-                value = null;
+                columnLabel = null;
+                operatorLabel = null;
+                valueLabel = null;
 
-                // `(` / `)` rendered as a bold colored Label.
-                parenLabel = new Label(contentComposite, SWT.NONE);
+                parenLabel = new Label(rowComposite, SWT.NONE);
                 parenLabel.setText(kind == RowKind.GROUP_OPEN ? "(" : ")");
+                parenLabel.setBackground(white);
                 org.eclipse.swt.graphics.FontData[] fd = parenLabel.getFont().getFontData();
                 for (org.eclipse.swt.graphics.FontData f : fd) {
                     f.setHeight(f.getHeight() + 3);
@@ -903,137 +1081,331 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
                 parenLabel.setFont(bigFont);
                 parenLabel.addDisposeListener(e -> bigFont.dispose());
                 parenLabel.setForeground(parenColor);
-                GridData parenGd = new GridData(SWT.BEGINNING, SWT.CENTER, false, false);
+                GridData parenGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
                 parenGd.widthHint = 14;
                 parenLabel.setLayoutData(parenGd);
             }
 
-            // Connector: CONDITION + GROUP_CLOSE only. GROUP_OPEN has no connector.
+            // 4. Connector — on CONDITION + GROUP_CLOSE.
             if (kind == RowKind.GROUP_OPEN) {
-                connector = null;
+                connectorLabel = null;
+                addBtn = null;
+                groupBtn = null;
             } else {
-                connector = new Combo(contentComposite, SWT.READ_ONLY | SWT.DROP_DOWN);
-                for (String c : CONNECTORS) {
-                    connector.add(c);
-                }
-                connector.select(0);
-                GridData connectorGd = new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING);
-                connectorGd.widthHint = 60;
-                connector.setLayoutData(connectorGd);
+                connectorLabel = new Label(rowComposite, SWT.NONE);
+                connectorLabel.setBackground(white);
+                connectorLabel.setForeground(getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
+                connectorLabel.setText(currentConnector);
+                connectorLabel.setCursor(handCursor);
+                GridData connectorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+                connectorLabel.setLayoutData(connectorGd);
+                connectorLabel.addListener(SWT.MouseDown, e -> {
+                    if (e.button == 1) openConnectorPicker();
+                });
+
+                // 5. Inline trailing buttons — sit right after the content, no fixed-X alignment.
+                GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+                addGd.widthHint = 22;
+                addGd.heightHint = 22;
+                addBtn = new Button(rowComposite, SWT.PUSH);
+                addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
+                addBtn.setBackground(white);
+                addBtn.setLayoutData(addGd);
+                addBtn.setToolTipText(kind == RowKind.GROUP_CLOSE
+                    ? "Add a condition after this group"
+                    : "Add another condition");
+                addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> addConditionRow(this)));
+
+                GridData groupGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
+                groupGd.widthHint = 22;
+                groupGd.heightHint = 22;
+                groupBtn = new Button(rowComposite, SWT.PUSH);
+                groupBtn.setImage(DBeaverIcons.getImage(UIIcon.GROUP_ADD));
+                groupBtn.setBackground(white);
+                groupBtn.setLayoutData(groupGd);
+                groupBtn.setToolTipText("Wrap this in a new (…) group");
+                groupBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> wrapInGroup(this)));
             }
 
-            // --- RIGHT ZONE: trailing buttons (always 3 cells, visibility toggled per kind) ---
-            // No grab / no END alignment — sits immediately to the right of contentComposite,
-            // whose fixed width pins this cluster at the same X across every row.
-            trailingComposite = new Composite(rowComposite, SWT.NONE);
-            trailingComposite.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-            GridLayout trailingLayout = new GridLayout(3, false);
-            trailingLayout.marginHeight = 0;
-            trailingLayout.marginWidth = 0;
-            trailingLayout.horizontalSpacing = 2;
-            trailingLayout.verticalSpacing = 0;
-            trailingComposite.setLayout(trailingLayout);
-
-            GridData addGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-            addGd.widthHint = 22;
-            addGd.heightHint = 22;
-            addBtn = new Button(trailingComposite, SWT.PUSH);
-            addBtn.setImage(DBeaverIcons.getImage(UIIcon.ADD));
-            addBtn.setLayoutData(addGd);
-            addBtn.setToolTipText(kind == RowKind.GROUP_CLOSE
-                ? "Add a condition after this group"
-                : "Add another condition");
-            addBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> addConditionRow(this)));
-
-            GridData groupGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-            groupGd.widthHint = 22;
-            groupGd.heightHint = 22;
-            groupBtn = new Button(trailingComposite, SWT.PUSH);
-            groupBtn.setImage(DBeaverIcons.getImage(UIIcon.GROUP_ADD));
-            groupBtn.setLayoutData(groupGd);
-            groupBtn.setToolTipText("Wrap this condition in a new (…) group");
-            groupBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> wrapInGroup(this)));
-
-            GridData removeGd = new GridData(SWT.CENTER, SWT.CENTER, false, false);
-            removeGd.widthHint = 22;
-            removeGd.heightHint = 22;
-            removeBtn = new Button(trailingComposite, SWT.PUSH);
-            removeBtn.setImage(DBeaverIcons.getImage(UIIcon.CLOSE));
-            removeBtn.setLayoutData(removeGd);
-            removeBtn.setToolTipText(kind == RowKind.CONDITION ? "Remove this condition" : "Remove this (…) group");
-            removeBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> removeConditionRow(this)));
-
-            if (kind == RowKind.CONDITION) {
-                // Track which row is "selected" for the footer ↑/↓ buttons. Markers are not
-                // selectable — they have no listeners — so the focus highlight only lands on
-                // editable rows.
-                org.eclipse.swt.widgets.Listener selectMe = e -> selectRow(this);
-                enabled.addListener(SWT.Selection, selectMe);
-                column.addListener(SWT.Selection, selectMe);
-                column.addListener(SWT.FocusIn, selectMe);
-                operator.addListener(SWT.Selection, selectMe);
-                operator.addListener(SWT.FocusIn, selectMe);
-                value.addListener(SWT.FocusIn, selectMe);
-                connector.addListener(SWT.Selection, selectMe);
-                connector.addListener(SWT.FocusIn, selectMe);
+            // Bidirectional checkbox sync for paired brackets.
+            if (kind != RowKind.CONDITION) {
+                enabled.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> syncPairedBracket()));
             }
+
+            // MouseDown anywhere in the row selects it. Right-click also triggers MouseDown
+            // (with e.button == 3) — we select regardless so the context menu acts on this row.
+            org.eclipse.swt.widgets.Listener selectMe = e -> selectRow(this);
+            rowComposite.addListener(SWT.MouseDown, selectMe);
+            enabled.addListener(SWT.Selection, selectMe);
+            if (columnLabel != null) columnLabel.addListener(SWT.MouseDown, selectMe);
+            if (operatorLabel != null) operatorLabel.addListener(SWT.MouseDown, selectMe);
+            if (valueLabel != null) valueLabel.addListener(SWT.MouseDown, selectMe);
+            if (connectorLabel != null) connectorLabel.addListener(SWT.MouseDown, selectMe);
+            if (parenLabel != null) parenLabel.addListener(SWT.MouseDown, selectMe);
+            if (notLabel != null) notLabel.addListener(SWT.MouseDown, selectMe);
+
+            attachContextMenu();
+        }
+
+        /** Attach the row-level context menu — every widget gets it (no more native menus to clash with). */
+        private void attachContextMenu() {
+            if (rowMenu == null) return;
+            org.eclipse.swt.widgets.Listener menuDetect = e -> {
+                contextRow = this;
+                // Also select the row so the highlight follows the menu target.
+                selectRow(this);
+            };
+            rowComposite.addListener(SWT.MenuDetect, menuDetect);
+            rowComposite.setMenu(rowMenu);
+            enabled.addListener(SWT.MenuDetect, menuDetect);
+            enabled.setMenu(rowMenu);
+            attachMenuToLabel(columnLabel, menuDetect);
+            attachMenuToLabel(operatorLabel, menuDetect);
+            attachMenuToLabel(valueLabel, menuDetect);
+            attachMenuToLabel(connectorLabel, menuDetect);
+            attachMenuToLabel(parenLabel, menuDetect);
+            attachMenuToLabel(notLabel, menuDetect);
+            if (addBtn != null) {
+                addBtn.addListener(SWT.MenuDetect, menuDetect);
+                addBtn.setMenu(rowMenu);
+            }
+            if (groupBtn != null) {
+                groupBtn.addListener(SWT.MenuDetect, menuDetect);
+                groupBtn.setMenu(rowMenu);
+            }
+        }
+
+        private void attachMenuToLabel(@Nullable Label lbl, @NotNull org.eclipse.swt.widgets.Listener menuDetect) {
+            if (lbl == null) return;
+            lbl.addListener(SWT.MenuDetect, menuDetect);
+            lbl.setMenu(rowMenu);
+        }
+
+        /** When user toggles the checkbox on OPEN, mirror it on its CLOSE partner, and vice-versa. */
+        private void syncPairedBracket() {
+            if (syncingPaired) return;
+            ConditionRow other = (kind == RowKind.GROUP_OPEN) ? pairedClose : pairedOpen;
+            if (other == null || other.enabled.isDisposed()) return;
+            syncingPaired = true;
+            try {
+                other.enabled.setSelection(enabled.getSelection());
+            } finally {
+                syncingPaired = false;
+            }
+        }
+
+        /** Toggle the NOT prefix for this condition. */
+        void toggleNegator() {
+            if (kind != RowKind.CONDITION || notLabel == null) return;
+            negated = !negated;
+            ((GridData) notLabel.getLayoutData()).exclude = !negated;
+            notLabel.setVisible(negated);
+            rowComposite.layout(true, true);
         }
 
         void applyBackground(@Nullable org.eclipse.swt.graphics.Color bg) {
-            // Combos render best with their default background, so highlight only the editable
-            // checkbox + value text; the selection still reads as a horizontal band.
-            if (enabled != null && !enabled.isDisposed()) enabled.setBackground(bg);
-            if (value != null && !value.isDisposed()) value.setBackground(bg);
+            // Highlight the whole row as a band so the user sees clearly which row is targeted.
+            org.eclipse.swt.graphics.Color effective = bg == null
+                ? getDisplay().getSystemColor(SWT.COLOR_WHITE)
+                : bg;
+            if (!rowComposite.isDisposed()) rowComposite.setBackground(effective);
+            if (!enabled.isDisposed()) enabled.setBackground(effective);
+            setLabelBg(columnLabel, effective);
+            setLabelBg(operatorLabel, effective);
+            setLabelBg(valueLabel, effective);
+            setLabelBg(connectorLabel, effective);
+            setLabelBg(parenLabel, effective);
+            setLabelBg(notLabel, effective);
+            if (addBtn != null && !addBtn.isDisposed()) addBtn.setBackground(effective);
+            if (groupBtn != null && !groupBtn.isDisposed()) groupBtn.setBackground(effective);
         }
 
-        private void updateValueEnablement() {
-            if (operator == null || value == null) return;
-            String op = operator.getText();
-            boolean needsValue = !op.equals("is null")
-                && !op.equals("is not null")
-                && !op.equals("is empty")
-                && !op.equals("is not empty");
-            value.setEnabled(needsValue);
+        private void setLabelBg(@Nullable Label lbl, @NotNull org.eclipse.swt.graphics.Color bg) {
+            if (lbl != null && !lbl.isDisposed()) lbl.setBackground(bg);
+        }
+
+        /** Hide the value label when the operator is zero-arg (is null / is empty / etc.). */
+        private void updateValueLabelEnabled() {
+            if (valueLabel == null) return;
+            boolean needsValue = !selectedOperator.equals("is null")
+                && !selectedOperator.equals("is not null")
+                && !selectedOperator.equals("is empty")
+                && !selectedOperator.equals("is not empty");
+            GridData gd = (GridData) valueLabel.getLayoutData();
+            gd.exclude = !needsValue;
+            valueLabel.setVisible(needsValue);
             if (!needsValue) {
-                value.setText("");
+                currentValue = "";
             }
-            // Provide a hint about expected input format for the multi-value operators.
-            if (op.equals("is between") || op.equals("is not between")) {
-                value.setMessage("low,high");
-            } else if (op.equals("is in list") || op.equals("is not in list")) {
-                value.setMessage("v1,v2,v3");
-            } else if (op.equals("[Custom]")) {
-                value.setMessage("raw SQL after column name, e.g. >= NOW()");
-            } else {
-                value.setMessage("<?>");
-            }
+            valueLabel.setText(currentValue.isEmpty() ? "<?>" : currentValue);
         }
 
         void refreshColumns() {
-            if (column == null) return;
-            String previous = column.getText();
-            column.removeAll();
-            for (DBDAttributeBinding attr : getVisibleAttributes()) {
-                column.add(attr.getName());
+            if (kind != RowKind.CONDITION || columnLabel == null) return;
+            List<DBDAttributeBinding> attrs = getVisibleAttributes();
+            if (attrs.isEmpty()) {
+                selectedColumnName = "";
+            } else if (selectedColumnName == null
+                || selectedColumnName.isEmpty()
+                || attrs.stream().noneMatch(a -> a.getName().equals(selectedColumnName))) {
+                selectedColumnName = attrs.get(0).getName();
             }
-            if (column.getItemCount() == 0) {
-                column.add("");
-            }
-            int idx = column.indexOf(previous);
-            column.select(idx >= 0 ? idx : 0);
+            columnLabel.setText(selectedColumnName == null ? "" : selectedColumnName);
         }
 
         @Nullable
         DBDAttributeBinding selectedAttr() {
-            if (column == null) return null;
-            int idx = column.getSelectionIndex();
+            if (kind != RowKind.CONDITION || selectedColumnName == null) return null;
+            for (DBDAttributeBinding a : getVisibleAttributes()) {
+                if (a.getName().equals(selectedColumnName)) return a;
+            }
+            return null;
+        }
+
+        // ---- Popup pickers -------------------------------------------------------------
+
+        private void openColumnPicker() {
+            if (columnLabel == null) return;
+            Menu menu = new Menu(columnLabel);
             List<DBDAttributeBinding> attrs = getVisibleAttributes();
-            return idx >= 0 && idx < attrs.size() ? attrs.get(idx) : null;
+            for (DBDAttributeBinding attr : attrs) {
+                MenuItem item = new MenuItem(menu, SWT.RADIO);
+                item.setText(attr.getName());
+                if (attr.getName().equals(selectedColumnName)) {
+                    item.setSelection(true);
+                }
+                final String name = attr.getName();
+                item.addListener(SWT.Selection, e -> {
+                    selectedColumnName = name;
+                    columnLabel.setText(name);
+                    rowComposite.layout(true, true);
+                });
+            }
+            showMenuBelow(columnLabel, menu);
+        }
+
+        private void openOperatorPicker() {
+            if (operatorLabel == null) return;
+            Menu menu = new Menu(operatorLabel);
+            for (String op : OPERATORS) {
+                MenuItem item = new MenuItem(menu, SWT.RADIO);
+                item.setText(op);
+                if (op.equals(selectedOperator)) {
+                    item.setSelection(true);
+                }
+                final String chosen = op;
+                item.addListener(SWT.Selection, e -> {
+                    selectedOperator = chosen;
+                    operatorLabel.setText(chosen);
+                    updateValueLabelEnabled();
+                    rowComposite.layout(true, true);
+                });
+            }
+            showMenuBelow(operatorLabel, menu);
+        }
+
+        private void openConnectorPicker() {
+            if (connectorLabel == null) return;
+            Menu menu = new Menu(connectorLabel);
+            for (String c : CONNECTORS) {
+                MenuItem item = new MenuItem(menu, SWT.RADIO);
+                item.setText(c);
+                if (c.equals(currentConnector)) {
+                    item.setSelection(true);
+                }
+                final String chosen = c;
+                item.addListener(SWT.Selection, e -> {
+                    currentConnector = chosen;
+                    connectorLabel.setText(chosen);
+                    rowComposite.layout(true, true);
+                });
+            }
+            showMenuBelow(connectorLabel, menu);
+        }
+
+        private void showMenuBelow(@NotNull org.eclipse.swt.widgets.Control anchor, @NotNull Menu menu) {
+            org.eclipse.swt.graphics.Point sz = anchor.getSize();
+            org.eclipse.swt.graphics.Point pos = anchor.toDisplay(0, sz.y);
+            menu.setLocation(pos.x, pos.y);
+            menu.setVisible(true);
+        }
+
+        /** Small floating Shell with a Text + OK/Cancel — pops up next to the value label. */
+        private void openValueEditor() {
+            if (valueLabel == null || valueLabel.isDisposed()) return;
+            Shell popup = new Shell(valueLabel.getShell(), SWT.NO_TRIM | SWT.BORDER | SWT.ON_TOP);
+            GridLayout gl = new GridLayout(2, false);
+            gl.marginWidth = 4;
+            gl.marginHeight = 4;
+            gl.horizontalSpacing = 4;
+            popup.setLayout(gl);
+
+            Text txt = new Text(popup, SWT.BORDER | SWT.SINGLE);
+            GridData txtGd = new GridData(SWT.FILL, SWT.CENTER, true, false);
+            txtGd.widthHint = 220;
+            txtGd.horizontalSpan = 2;
+            txt.setLayoutData(txtGd);
+            txt.setText(currentValue);
+            txt.selectAll();
+
+            Button ok = new Button(popup, SWT.PUSH);
+            ok.setText("OK");
+            GridData okGd = new GridData(SWT.END, SWT.CENTER, true, false);
+            okGd.widthHint = 60;
+            ok.setLayoutData(okGd);
+
+            Button cancel = new Button(popup, SWT.PUSH);
+            cancel.setText("Cancel");
+            GridData cancelGd = new GridData(SWT.END, SWT.CENTER, false, false);
+            cancelGd.widthHint = 60;
+            cancel.setLayoutData(cancelGd);
+
+            final Runnable apply = () -> {
+                currentValue = txt.getText();
+                valueLabel.setText(currentValue.isEmpty() ? "<?>" : currentValue);
+                rowComposite.layout(true, true);
+                popup.close();
+            };
+            ok.addListener(SWT.Selection, e -> apply.run());
+            cancel.addListener(SWT.Selection, e -> popup.close());
+            txt.addListener(SWT.Traverse, e -> {
+                if (e.detail == SWT.TRAVERSE_RETURN) {
+                    apply.run();
+                    e.doit = false;
+                } else if (e.detail == SWT.TRAVERSE_ESCAPE) {
+                    popup.close();
+                    e.doit = false;
+                }
+            });
+
+            popup.pack();
+            org.eclipse.swt.graphics.Point pos = valueLabel.toDisplay(0, valueLabel.getSize().y);
+            popup.setLocation(pos.x, pos.y);
+            popup.open();
+            txt.setFocus();
+
+            // Close popup on focus loss (clicking outside).
+            popup.addListener(SWT.Deactivate, e -> {
+                if (!popup.isDisposed()) {
+                    popup.getDisplay().asyncExec(() -> {
+                        if (!popup.isDisposed()) popup.close();
+                    });
+                }
+            });
         }
 
         @NotNull
         String buildFragment(@Nullable DBPDataSource dataSource) {
-            if (kind != RowKind.CONDITION || operator == null || value == null) {
+            String frag = buildFragmentRaw(dataSource);
+            if (negated && !CommonUtils.isEmpty(frag)) {
+                return "NOT (" + frag + ")";
+            }
+            return frag;
+        }
+
+        @NotNull
+        private String buildFragmentRaw(@Nullable DBPDataSource dataSource) {
+            if (kind != RowKind.CONDITION) {
                 return "";
             }
             DBDAttributeBinding attr = selectedAttr();
@@ -1043,8 +1415,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             String columnName = dataSource == null
                 ? attr.getName()
                 : DBUtils.getQuotedIdentifier(dataSource, attr.getName());
-            String op = operator.getText();
-            String rawValue = value.getText();
+            String op = selectedOperator;
+            String rawValue = currentValue;
             // Zero-arg operators
             switch (op) {
                 case "is null":
@@ -1165,56 +1537,41 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         }
 
         /**
-         * Toggle visibility of trailing buttons + connector based on the row's kind/position.
-         * The three trailing buttons always exist physically (so cells line up across rows);
-         * only their visibility flips here.
-         *
-         * @param isLastInList true when this is the very last row in the panel (connector is hidden)
-         * @param nextIsClose  true when the next row is a GROUP_CLOSE — the group's `)` owns the
-         *                     connector that joins it to whatever follows, so the row before `)` mustn't emit its own
-         * @param canRemove    true when at least one row can be removed without leaving the panel empty
+         * Toggle connector visibility based on the row's position. The trailing buttons no
+         * longer exist on GROUP_OPEN (they're null) and are always shown when present, so only
+         * the connector label needs explicit show/hide here.
          */
-        void updateRoleVisibility(boolean isLastInList, boolean nextIsClose, boolean canRemove) {
-            switch (kind) {
-                case CONDITION:
-                    addBtn.setVisible(true);
-                    groupBtn.setVisible(true);
-                    removeBtn.setVisible(canRemove && countConditions() > 1);
-                    break;
-                case GROUP_OPEN:
-                    // No buttons on `(` — the group is removed via `)`'s ✕ (cascade).
-                    addBtn.setVisible(false);
-                    groupBtn.setVisible(false);
-                    removeBtn.setVisible(false);
-                    break;
-                case GROUP_CLOSE:
-                    // `)` row exposes [+] (insert after group) and [✕] (remove group); no nested wrap.
-                    addBtn.setVisible(true);
-                    groupBtn.setVisible(false);
-                    removeBtn.setVisible(true);
-                    break;
+        void updateRoleVisibility(boolean isLastInList, boolean nextIsClose) {
+            if (connectorLabel == null) return;
+            boolean showConnector;
+            if (isLastInList) {
+                showConnector = false;
+            } else if (nextIsClose) {
+                showConnector = false;
+            } else {
+                showConnector = true;
             }
-            if (connector != null) {
-                boolean showConnector;
-                if (isLastInList) {
-                    showConnector = false;
-                } else if (nextIsClose) {
-                    showConnector = false;
-                } else {
-                    showConnector = true;
-                }
-                connector.setVisible(showConnector);
-            }
+            GridData gd = (GridData) connectorLabel.getLayoutData();
+            gd.exclude = !showConnector;
+            connectorLabel.setVisible(showConnector);
         }
 
         void reset() {
-            if (enabled != null) enabled.setSelection(true);
-            if (column != null && column.getItemCount() > 0) {
-                column.select(0);
+            enabled.setSelection(true);
+            if (kind == RowKind.CONDITION) {
+                List<DBDAttributeBinding> attrs = getVisibleAttributes();
+                selectedColumnName = attrs.isEmpty() ? "" : attrs.get(0).getName();
+                if (columnLabel != null) columnLabel.setText(selectedColumnName);
+                selectedOperator = OPERATORS[DEFAULT_OPERATOR_INDEX];
+                if (operatorLabel != null) operatorLabel.setText(selectedOperator);
+                currentValue = "";
+                if (valueLabel != null) valueLabel.setText("<?>");
             }
-            if (operator != null) operator.select(DEFAULT_OPERATOR_INDEX);
-            if (value != null) value.setText("");
-            connector.select(0);
+            currentConnector = CONNECTORS[0];
+            if (connectorLabel != null) connectorLabel.setText(currentConnector);
+            if (negated) {
+                toggleNegator();
+            }
         }
 
         void dispose() {
