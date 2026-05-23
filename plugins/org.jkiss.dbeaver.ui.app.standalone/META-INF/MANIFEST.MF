@@ -25,5 +25,6 @@ Require-Bundle: org.eclipse.e4.ui.css.core,
  org.jkiss.dbeaver.core,
  org.jkiss.dbeaver.ui,
  org.jkiss.dbeaver.ui.editors.base,
+ org.jkiss.dbeaver.ui.navigator,
  org.eclipse.ui.views.log
 Automatic-Module-Name: org.jkiss.dbeaver.ui.app.standalone

@@ -22,8 +22,10 @@ import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.handlers.HandlerUtil;
 import org.eclipse.ui.texteditor.ITextEditor;
+import org.jkiss.code.NotNull;
 import org.jkiss.dbeaver.model.*;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults;
@@ -34,6 +36,7 @@ import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.editors.EditorUtils;
 import org.jkiss.dbeaver.ui.editors.IDatabaseEditorInput;
 import org.jkiss.dbeaver.ui.navigator.NavigatorUtils;
+import org.jkiss.dbeaver.ui.navigator.database.DatabaseNavigatorView;
 import org.jkiss.dbeaver.ui.navigator.database.NavigatorViewBase;
 import org.jkiss.dbeaver.ui.navigator.project.ProjectExplorerView;
 import org.jkiss.dbeaver.ui.navigator.project.ProjectNavigatorView;
@@ -42,14 +45,40 @@ public class NavigatorHandlerLinkEditor extends AbstractHandler {
 
     @Override
     public Object execute(ExecutionEvent event) throws ExecutionException {
-        final IWorkbenchPage activePage = HandlerUtil.getActiveWorkbenchWindow(event).getActivePage();
-        final IEditorPart activeEditor = HandlerUtil.getActiveEditor(event);
-        if (activeEditor == null) {
+        IWorkbenchWindow window = HandlerUtil.getActiveWorkbenchWindow(event);
+        IEditorPart activeEditor = HandlerUtil.getActiveEditor(event);
+        if (window == null || activeEditor == null) {
             return null;
         }
         NavigatorViewBase navigatorView = NavigatorUtils.getActiveNavigatorView(event);
+        linkEditorWithNavigator(window, navigatorView, activeEditor, true);
+        return null;
+    }
+
+    /**
+     * Reveal and select the navigator node corresponding to the given editor.
+     * Pass {@code activateNavigatorView=false} for background sync (e.g. on startup)
+     * so the editor keeps focus; pass {@code true} for the user-invoked command so
+     * the navigator view is brought to the front.
+     *
+     * @param navigatorView the navigator view to reveal in, or {@code null} to look one up
+     *                      (looks for DatabaseNavigatorView first, then ProjectNavigatorView)
+     */
+    public static void linkEditorWithNavigator(
+        @NotNull IWorkbenchWindow window,
+        NavigatorViewBase navigatorView,
+        @NotNull IEditorPart activeEditor,
+        boolean activateNavigatorView
+    ) {
+        final IWorkbenchPage activePage = window.getActivePage();
+        if (activePage == null) {
+            return;
+        }
         if (navigatorView == null) {
-            return null;
+            navigatorView = findVisibleNavigatorView(activePage);
+            if (navigatorView == null) {
+                return;
+            }
         }
 
         if (navigatorView instanceof ProjectExplorerView ||
@@ -121,12 +150,24 @@ public class NavigatorHandlerLinkEditor extends AbstractHandler {
                 }
             }
         }
-        activePage.activate(navigatorView);
+        if (activateNavigatorView) {
+            activePage.activate(navigatorView);
+        }
+    }
 
+    private static NavigatorViewBase findVisibleNavigatorView(@NotNull IWorkbenchPage activePage) {
+        org.eclipse.ui.IWorkbenchPart part = activePage.findView(DatabaseNavigatorView.VIEW_ID);
+        if (part instanceof NavigatorViewBase && activePage.isPartVisible(part)) {
+            return (NavigatorViewBase) part;
+        }
+        part = activePage.findView(ProjectNavigatorView.VIEW_ID);
+        if (part instanceof NavigatorViewBase && activePage.isPartVisible(part)) {
+            return (NavigatorViewBase) part;
+        }
         return null;
     }
 
-    private void showResourceInNavigator(NavigatorViewBase activePart, IFile editorFile) {
+    private static void showResourceInNavigator(NavigatorViewBase activePart, IFile editorFile) {
         DBNProject projectNode = NavigatorResources.getProjectNode(
             NavigatorViewBase.getGlobalNavigatorModel().getRoot(), editorFile.getProject());
         DBNResource resource = NavigatorResources.findResource(projectNode, editorFile);

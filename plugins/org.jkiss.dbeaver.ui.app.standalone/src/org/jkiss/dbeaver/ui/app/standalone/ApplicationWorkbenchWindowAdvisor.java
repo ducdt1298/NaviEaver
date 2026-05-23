@@ -54,6 +54,8 @@ import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.actions.datasource.DataSourceHandler;
 import org.jkiss.dbeaver.ui.editors.DatabaseEditorPreferences;
 import org.jkiss.dbeaver.ui.editors.EditorUtils;
+import org.jkiss.dbeaver.ui.navigator.actions.NavigatorHandlerLinkEditor;
+import org.jkiss.dbeaver.ui.navigator.database.NavigatorViewBase;
 import java.util.StringJoiner;
 
 public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor implements DBPProjectListener, IResourceChangeListener {
@@ -350,6 +352,106 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
         // and the Quick Access SearchField into the top trim before we get here. Walk the
         // e4 model and hide them.
         hideLegacyTopTrim();
+
+        // One-shot: after the workbench restores its editor tabs, expand the Connections
+        // tree to the active editor's table and select it — same effect as Ctrl+Shift+,
+        // (Link with editor), but applied once at startup. Subsequent tab switches don't
+        // sync automatically; user can still invoke Link-with-editor manually.
+        syncNavigatorWithActiveEditorOnce();
+    }
+
+    private void syncNavigatorWithActiveEditorOnce() {
+        UIExecutionQueue.queueExec(() -> {
+            try {
+                IWorkbenchWindow window = getWindowConfigurer().getWindow();
+                if (window == null) {
+                    log.debug("Startup nav-sync: no active workbench window");
+                    return;
+                }
+                IWorkbenchPage page = window.getActivePage();
+                if (page == null) {
+                    log.debug("Startup nav-sync: no active workbench page");
+                    return;
+                }
+
+                if (!attemptNavSync(window, page)) {
+                    // Active editor's input is still lazy (ProgressEditorPart hasn't
+                    // materialized it yet). Register a one-shot listener that fires
+                    // exactly when the input swap happens, then unregisters itself
+                    // BEFORE doing the actual work. Removing first prevents re-entrance
+                    // via the partActivated event that page.activate(editor) fires at
+                    // the end of attemptNavSync — re-entry was thrashing focus on
+                    // ResultSetViewer mid-load and delaying the "loading…" overlay.
+                    final org.eclipse.ui.IPartListener2[] holder = new org.eclipse.ui.IPartListener2[1];
+                    holder[0] = new org.eclipse.ui.IPartListener2() {
+                        @Override
+                        public void partInputChanged(IWorkbenchPartReference ref) {
+                            if (!(ref instanceof IEditorReference)) return;
+                            IEditorPart ed = page.getActiveEditor();
+                            if (ed == null
+                                || ed.getEditorInput() instanceof org.jkiss.dbeaver.ui.editors.ILazyEditorInput) {
+                                return;
+                            }
+                            page.removePartListener(holder[0]);
+                            attemptNavSync(window, page);
+                        }
+                    };
+                    page.addPartListener(holder[0]);
+                    log.info("Startup nav-sync: active editor still lazy — listening for input swap");
+                }
+            } catch (Throwable e) {
+                log.warn("Could not sync navigator with active editor on startup", e);
+            }
+        });
+    }
+
+    /**
+     * Try to sync the navigator with the current active editor. Returns {@code true} if
+     * a real (non-lazy) editor input was found and a navigator node was revealed;
+     * {@code false} if the input is still a lazy placeholder and we should retry later.
+     */
+    private boolean attemptNavSync(@NotNull IWorkbenchWindow window, @NotNull IWorkbenchPage page) {
+        IEditorPart activeEditor = page.getActiveEditor();
+        if (activeEditor == null) {
+            return false;
+        }
+        org.eclipse.ui.IEditorInput input = activeEditor.getEditorInput();
+        if (input instanceof org.jkiss.dbeaver.ui.editors.ILazyEditorInput) {
+            // Lazy — not yet materialized. Skip; listener will retry.
+            return false;
+        }
+        // Restore the Connections view from minimized/trim state by activating it,
+        // then give focus back to the editor so the user lands where they expect.
+        // VIEW_ACTIVATE (vs VIEW_VISIBLE) is what actually un-minimizes a trimmed
+        // part stack — VIEW_VISIBLE alone leaves it on the trim bar.
+        try {
+            page.showView(
+                org.jkiss.dbeaver.ui.navigator.database.DatabaseNavigatorView.VIEW_ID,
+                null,
+                IWorkbenchPage.VIEW_ACTIVATE);
+        } catch (Throwable showErr) {
+            log.info("Startup nav-sync: VIEW_ACTIVATE failed: " + showErr.getMessage());
+        }
+        NavigatorViewBase navigatorView = null;
+        IViewReference ref = page.findViewReference(
+            org.jkiss.dbeaver.ui.navigator.database.DatabaseNavigatorView.VIEW_ID);
+        if (ref != null && ref.getView(false) instanceof NavigatorViewBase nv) {
+            navigatorView = nv;
+        }
+        if (navigatorView == null) {
+            log.debug("Startup nav-sync: navigator view not yet instantiated");
+            return false;
+        }
+        log.info("Startup nav-sync: revealing node for editor '" + activeEditor.getTitle()
+            + "' (input=" + input.getClass().getSimpleName() + ")");
+        NavigatorHandlerLinkEditor.linkEditorWithNavigator(window, navigatorView, activeEditor, false);
+        // Restore focus to the editor (we just took it with VIEW_ACTIVATE).
+        try {
+            page.activate(activeEditor);
+        } catch (Throwable e) {
+            log.debug("Startup nav-sync: could not re-activate editor: " + e.getMessage());
+        }
+        return true;
     }
 
     /**
