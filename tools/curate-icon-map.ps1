@@ -32,7 +32,7 @@ $alias = @{
     'ok' = 'check'
     'apply' = 'check'
     'save' = 'save'
-    'save_as' = 'save'
+    'save_as' = 'custom:save-as'
     'save_all' = 'save'
     'open' = 'folder-open'
     'edit' = 'pencil'
@@ -648,6 +648,10 @@ function Resolve-Mapping {
     foreach ($t in $tries) {
         if ($alias.ContainsKey($t)) {
             $cand = $alias[$t]
+            # 'custom:<name>' prefix routes to a hand-drawn SVG under tools/icon-sources/custom/
+            if ($cand -like 'custom:*') {
+                return @{ type = 'custom'; name = $cand.Substring(7) }
+            }
             if ($lucideNames.ContainsKey($cand)) {
                 return @{ type = 'lucide'; name = $cand }
             }
@@ -683,6 +687,11 @@ foreach ($r in $rows) {
     $m = Resolve-Mapping -targetPath $r.target_path
     if ($m.type -eq 'lucide') {
         $r.source_type = 'lucide'
+        $r.source_name = $m.name
+        $r.notes = 'auto'
+        $lucid++
+    } elseif ($m.type -eq 'custom') {
+        $r.source_type = 'custom'
         $r.source_name = $m.name
         $r.notes = 'auto'
         $lucid++

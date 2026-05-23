@@ -304,7 +304,7 @@
 "plugins/org.jkiss.dbeaver.ui/icons/file/open_external.svg","lucide","external-link","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/file/reset.png","lucide","rotate-ccw","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/file/save.svg","lucide","save","auto"
-"plugins/org.jkiss.dbeaver.ui/icons/file/save_as.svg","lucide","save","auto"
+"plugins/org.jkiss.dbeaver.ui/icons/file/save_as.svg","custom","save-as","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/file/save_external.svg","lucide","save","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/file/saveall.svg","lucide","save-all","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/link_to_editor.svg","lucide","link","auto"
