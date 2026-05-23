@@ -232,46 +232,137 @@ function Write-Xpm {
 function Write-Splash {
     param([string]$path)
     # The product .product file expects splash.png at 600x300 (Eclipse convention).
+    #
+    # Layout zones (do not disturb):
+    #   - DBeaverSplashHandler paints version overlay at (130,110), two compact dark lines —
+    #     keep the band y=100..145 light so the dark text stays legible.
+    #   - startupMessageRect = (60,270,270,21): "Loading..." text from the runtime.
+    #   - startupProgressRect = (3,291,594,6): the runtime progress bar.
     $w = 600; $h = 300
     $bmp = [System.Drawing.Bitmap]::new($w, $h, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
 
-    # Light backdrop with a soft horizontal teal wash.
-    $g.Clear([System.Drawing.Color]::FromArgb(255, 0xff, 0xff, 0xff))
-    $washRect = [System.Drawing.RectangleF]::new(0.0, 0.0, [float]$w, [float]$h)
-    $wash = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
-        $washRect,
+    # --- 1. Diagonal gradient backdrop --------------------------------------
+    # Cool, near-white top-left fading into a soft teal-mint bottom-right.
+    $bgRect = [System.Drawing.RectangleF]::new(0.0, 0.0, [float]$w, [float]$h)
+    $bgGrad = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+        $bgRect,
         [System.Drawing.Color]::FromArgb(255, 0xff, 0xff, 0xff),
-        [System.Drawing.Color]::FromArgb(255, 0xea, 0xf4, 0xf7),
-        0.0)
-    $g.FillRectangle($wash, $washRect)
-    $wash.Dispose()
+        [System.Drawing.Color]::FromArgb(255, 0xcf, 0xe4, 0xea),
+        18.0)
+    $g.FillRectangle($bgGrad, $bgRect)
+    $bgGrad.Dispose()
 
-    # Brand mark, top-left.
+    # --- 2. Decorative "data card" panel on the right -----------------------
+    # A faint translucent rounded panel suggesting a database table — Navicat vibe.
+    $panelRect = [System.Drawing.RectangleF]::new(420.0, 18.0, 162.0, 230.0)
+    $panelPath = [System.Drawing.Drawing2D.GraphicsPath]::new()
+    Add-RoundedRect -path $panelPath -x 420 -y 18 -w 162 -h 230 -r 10
+    $panelBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(28, 0x1f, 0x7a, 0x8c))
+    $g.FillPath($panelBrush, $panelPath)
+    $panelBrush.Dispose()
+    # Panel header strip.
+    $headerPath = [System.Drawing.Drawing2D.GraphicsPath]::new()
+    Add-RoundedRect -path $headerPath -x 420 -y 18 -w 162 -h 26 -r 10
+    $headerBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+        [System.Drawing.RectangleF]::new(420.0, 18.0, 162.0, 26.0),
+        [System.Drawing.Color]::FromArgb(220, 0x3a, 0xa6, 0xb9),
+        [System.Drawing.Color]::FromArgb(220, 0x1f, 0x7a, 0x8c),
+        0.0)
+    $g.FillPath($headerBrush, $headerPath)
+    $headerBrush.Dispose(); $headerPath.Dispose()
+    # Three macOS-style dots in the header (charming, neutral).
+    $dotColors = @(
+        [System.Drawing.Color]::FromArgb(220, 0xff, 0xff, 0xff)
+    )
+    for ($i = 0; $i -lt 3; $i++) {
+        $cx = 432 + ($i * 12)
+        $dot = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(180, 0xff, 0xff, 0xff))
+        $g.FillEllipse($dot, $cx, 27, 6, 6)
+        $dot.Dispose()
+    }
+    # Faux "table rows" — alternating soft stripes.
+    $rowColor = [System.Drawing.Color]::FromArgb(38, 0x1f, 0x7a, 0x8c)
+    $rowBrush = [System.Drawing.SolidBrush]::new($rowColor)
+    for ($i = 0; $i -lt 8; $i++) {
+        $y = 56 + ($i * 22)
+        $g.FillRectangle($rowBrush, 432, $y, 138, 1)
+    }
+    $rowBrush.Dispose()
+    # A few faint "value bars" inside the panel for visual rhythm.
+    $valBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(60, 0x3a, 0xa6, 0xb9))
+    $valWidths = 72, 96, 54, 84, 108, 66, 90, 78
+    for ($i = 0; $i -lt $valWidths.Length; $i++) {
+        $y = 62 + ($i * 22)
+        $g.FillRectangle($valBrush, 432, $y, $valWidths[$i], 6)
+    }
+    $valBrush.Dispose()
+    $panelPath.Dispose()
+
+    # --- 3. Soft halo behind the brand mark ---------------------------------
+    # Outer radial-ish glow drawn as a series of concentric translucent ellipses.
+    for ($r = 70; $r -ge 36; $r -= 4) {
+        $alpha = [int](6 + (70 - $r) * 0.8)
+        if ($alpha -lt 4) { $alpha = 4 }
+        if ($alpha -gt 28) { $alpha = 28 }
+        $halo = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb($alpha, 0x3a, 0xa6, 0xb9))
+        $cx = 70; $cy = 68
+        $g.FillEllipse($halo, $cx - $r, $cy - $r, $r * 2, $r * 2)
+        $halo.Dispose()
+    }
+
+    # --- 4. Brand mark (drop shadow + mark) ---------------------------------
     $markSize = 84
     $mark = Render-Mark -size $markSize
+    # Drop shadow.
+    $shadow = [System.Drawing.Bitmap]::new($markSize, $markSize, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $sg = [System.Drawing.Graphics]::FromImage($shadow)
+    $sg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $sg.Clear([System.Drawing.Color]::Transparent)
+    $shadowPath = [System.Drawing.Drawing2D.GraphicsPath]::new()
+    Add-RoundedRect -path $shadowPath -x 0 -y 0 -w $markSize -h $markSize -r ([float]($markSize * 40.0 / 256.0))
+    $shBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(70, 0x10, 0x2a, 0x33))
+    $sg.FillPath($shBrush, $shadowPath)
+    $shBrush.Dispose(); $shadowPath.Dispose(); $sg.Dispose()
+    # Draw the shadow slightly offset (no real blur in GDI+, but the halo above carries the soft edge).
+    $g.DrawImage($shadow, [System.Drawing.Rectangle]::new(31, 32, $markSize, $markSize))
+    $shadow.Dispose()
     $g.DrawImage($mark, [System.Drawing.Rectangle]::new(28, 26, $markSize, $markSize))
     $mark.Dispose()
 
-    # Brand wordmark.
-    $titleFont = [System.Drawing.Font]::new('Segoe UI', 28.0, [System.Drawing.FontStyle]::Bold)
-    $subtitleFont = [System.Drawing.Font]::new('Segoe UI', 12.0, [System.Drawing.FontStyle]::Regular)
+    # --- 5. Wordmark + subtitle ---------------------------------------------
+    $titleFont = [System.Drawing.Font]::new('Segoe UI', 30.0, [System.Drawing.FontStyle]::Bold)
+    $subtitleFont = [System.Drawing.Font]::new('Segoe UI', 11.5, [System.Drawing.FontStyle]::Regular)
     $titleBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x1f, 0x33, 0x47))
-    $subBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x4a, 0x52, 0x60))
-    $g.DrawString('NaviEaver', $titleFont, $titleBrush, 128.0, 32.0)
-    $g.DrawString('Powered by DBeaver', $subtitleFont, $subBrush, 130.0, 76.0)
+    $subBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x4a, 0x6b, 0x7a))
+    $g.DrawString('NaviEaver', $titleFont, $titleBrush, 126.0, 28.0)
+    $g.DrawString('Powered by DBeaver', $subtitleFont, $subBrush, 129.0, 76.0)
 
     # NOTE: version + author credit are NOT baked in here — DBeaverSplashHandler paints
-    # them at runtime via the `versionInfoCoord` rect in plugin.xml so we can bump the
-    # version string in code without re-rendering this PNG.
+    # them at runtime over y≈100..140 via the `versionInfoCoord` rect in plugin.xml so we
+    # can bump the version string in code without re-rendering this PNG.
 
-    # Accent rule above the runtime progress strip the launcher draws.
-    $accent = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 0x3a, 0xa6, 0xb9))
-    $g.FillRectangle($accent, 0, 285, $w, 2)
-    $accent.Dispose()
+    # --- 6. Credit chip near the bottom-left, above the loading-message band.
+    $chipFont = [System.Drawing.Font]::new('Segoe UI', 8.0, [System.Drawing.FontStyle]::Regular)
+    $chipBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(180, 0x4a, 0x6b, 0x7a))
+    $chipText = [char]0x00A9 + ' NaviEaver ' + [char]0x00B7 + ' Build by ducdt1298'
+    $g.DrawString($chipText, $chipFont, $chipBrush, 30.0, 244.0)
+    $chipFont.Dispose(); $chipBrush.Dispose()
+
+    # --- 7. Two-tone gradient accent rule above the runtime progress strip --
+    $accentRect = [System.Drawing.RectangleF]::new(0.0, 283.0, [float]$w, 4.0)
+    $accentGrad = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+        $accentRect,
+        [System.Drawing.Color]::FromArgb(255, 0x1f, 0x7a, 0x8c),
+        [System.Drawing.Color]::FromArgb(255, 0x7e, 0xd8, 0xe3),
+        0.0)
+    $g.FillRectangle($accentGrad, $accentRect)
+    $accentGrad.Dispose()
 
     $titleFont.Dispose(); $subtitleFont.Dispose()
     $titleBrush.Dispose(); $subBrush.Dispose()
