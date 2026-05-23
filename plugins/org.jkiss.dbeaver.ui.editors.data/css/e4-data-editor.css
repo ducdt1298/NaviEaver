@@ -1,4 +1,19 @@
  IEclipsePreferences#org-eclipse-ui-workbench:dbeaver-data-editor {
         preferences:
-            'org.jkiss.dbeaver.sql.resultset.color.header.background=251,251,251'
+            'org.jkiss.dbeaver.sql.resultset.color.selection.background=0,120,215'
+            'org.jkiss.dbeaver.sql.resultset.color.selection.foreground=255,255,255'
+            'org.jkiss.dbeaver.sql.resultset.color.header.background=245,247,248'
+            'org.jkiss.dbeaver.sql.resultset.color.header.foreground=31,37,41'
+            'org.jkiss.dbeaver.sql.resultset.color.header.selected.background=223,242,238'
+            'org.jkiss.dbeaver.sql.resultset.color.header.border=213,218,221'
+            'org.jkiss.dbeaver.sql.resultset.color.lines.normal=213,218,221'
+            'org.jkiss.dbeaver.sql.resultset.color.lines.selected=128,146,151'
+            'org.jkiss.dbeaver.sql.resultset.color.null.foreground=104,115,125'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.odd.background=248,250,251'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.modified.background=248,235,204'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.new.background=218,243,229'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.deleted.background=248,222,218'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.error.background=248,222,218'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.matched.background=248,235,204'
+            'org.jkiss.dbeaver.sql.resultset.color.cell.readonly.background=245,247,248'
 }

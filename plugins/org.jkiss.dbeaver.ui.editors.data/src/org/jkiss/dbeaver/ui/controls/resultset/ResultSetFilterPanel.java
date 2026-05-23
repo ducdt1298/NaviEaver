@@ -152,6 +152,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private org.eclipse.swt.graphics.Color valueColor;
     private org.eclipse.swt.graphics.Color placeholderColor;
     private org.eclipse.swt.graphics.Color disabledColor;
+    private org.eclipse.swt.graphics.Color dangerColor;
     // Navicat-style `+` and `()+` glyph icons. Pixel-traced from a 200% Navicat screenshot;
     // PNG sources at icons/filter/. Loaded once, shared across every ConditionRow.
     @Nullable private org.eclipse.swt.graphics.Image addGlyphImage;
@@ -195,6 +196,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     @Nullable org.eclipse.swt.graphics.Color valueColor() { return valueColor; }
     @Nullable org.eclipse.swt.graphics.Color placeholderColor() { return placeholderColor; }
     @Nullable org.eclipse.swt.graphics.Color disabledColor() { return disabledColor; }
+    @Nullable org.eclipse.swt.graphics.Color dangerColor() { return dangerColor; }
     @Nullable org.eclipse.swt.graphics.Image addGlyphImage() { return addGlyphImage; }
     @Nullable org.eclipse.swt.graphics.Image groupGlyphImage() { return groupGlyphImage; }
 
@@ -286,7 +288,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         setBackground(rootWhite);
         setBackgroundMode(SWT.INHERIT_DEFAULT);
         // The editor-wide CSS rule `#org-eclipse-e4-ui-compatibility-editor Composite`
-        // forces #f8f8f8 on every Composite inside the editor — it overrides Java
+        // forces the workspace background on every Composite inside the editor — it overrides Java
         // setBackground(white). Tag this panel with an id so e4-dbeaver_prefstyle.css can
         // scope a #ffffff override to just this subtree.
         setData("org.eclipse.e4.ui.css.id", "navieaver-filter-panel");
@@ -412,18 +414,15 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         showSqlBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> showFilterSqlDialog()));
 
 
-        // Highlight color for the focused condition row. Matches the #e6f0f7 Tree/Table
-        // selection accent set in e4-dbeaver_prefstyle.css so the row blends with the rest
-        // of the Navicat-toned workbench instead of using the system tooltip yellow.
-        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(204, 232, 255));
-        parenColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(44, 127, 184));
-        // Navicat-style per-segment text colors. fieldColor = blue for column names; operator/connector
-        // dark grey; value near-black when filled; placeholder light grey; disabled = whole-row grey-out.
+        // Graphite-light palette shared with e4-dbeaver_prefstyle.css.
+        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(223, 242, 238));
+        parenColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(15, 157, 143));
         fieldColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(31, 81, 181));
-        operatorColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(85, 85, 85));
-        valueColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(40, 40, 40));
-        placeholderColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(160, 160, 160));
-        disabledColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(170, 170, 170));
+        operatorColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(104, 115, 125));
+        valueColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(31, 37, 41));
+        placeholderColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(139, 148, 155));
+        disabledColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(139, 148, 155));
+        dangerColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(216, 91, 74));
         // Glyph icons. Looked up via the bundle URL — keeps the lookup independent of any
         // class-loader resource quirks under p2/Tycho.
         org.osgi.framework.Bundle ourBundle = org.osgi.framework.FrameworkUtil.getBundle(ResultSetFilterPanel.class);
@@ -449,6 +448,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             if (valueColor != null && !valueColor.isDisposed()) valueColor.dispose();
             if (placeholderColor != null && !placeholderColor.isDisposed()) placeholderColor.dispose();
             if (disabledColor != null && !disabledColor.isDisposed()) disabledColor.dispose();
+            if (dangerColor != null && !dangerColor.isDisposed()) dangerColor.dispose();
             if (addGlyphImage != null && !addGlyphImage.isDisposed()) addGlyphImage.dispose();
             if (groupGlyphImage != null && !groupGlyphImage.isDisposed()) groupGlyphImage.dispose();
         });

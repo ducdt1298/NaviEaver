@@ -2,9 +2,20 @@
 /* ############################# DBeaver preferences ############################# */
 /* Includes styles for all plugins. Eclipse bug? */
 
- IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-draw2d {
+IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-draw2d {
     preferences:
         'org.eclipse.gef.color.line.foreground=192,192,192'
+}
+
+IEclipsePreferences#org-eclipse-ui-workbench:org-jkiss-dbeaver-core {
+    preferences:
+        'org.jkiss.dbeaver.ui.general.accent=15,157,143'
+        'org.jkiss.dbeaver.txn.color.committed.background=218,243,229'
+        'org.jkiss.dbeaver.txn.color.reverted.background=248,222,218'
+        'org.jkiss.dbeaver.txn.color.transaction.background=248,235,204'
+        'org.jkiss.dbeaver.color.readOnly.foreground=201,133,0'
+        'org.jkiss.dbeaver.color.connectionType.qa.background=214,242,226'
+        'org.jkiss.dbeaver.color.connectionType.prod.background=247,220,217'
 }
 
 .View Composite,
@@ -25,13 +36,13 @@
 }
 
 #org-eclipse-e4-ui-compatibility-editor Composite {
-    background-color: #f8f8f8;
+    background-color: #f5f7f8;
 }
 
 #org-eclipse-e4-ui-compatibility-editor Canvas,
 #org-eclipse-e4-ui-compatibility-editor Canvas > *
 {
-    background-color: #fbfbfb;
+    background-color: #ffffff;
 }
 
 .EditorStack, .MPartStack {
@@ -59,39 +70,70 @@ CTabFolder {
     swt-tab-outline: '#org-eclipse-ui-workbench-INACTIVE_TAB_OUTLINE_COLOR';
 }
 
-/* ############################# NaviEaver Navicat-tone palette ############################# */
-/* Soft cool-gray surfaces + teal accent so the whole workbench matches the data-tab restyle. */
+/* ############################# NaviEaver graphite-light palette ############################# */
+/* Light workspace, graphite chrome, teal selection/accent, amber warning/action accents. */
 
-.MTrimBar, .TrimStack, ToolBar {
-    background-color: #fafbfc;
+.MTrimBar, .TrimStack,
+.MTrimBar ToolBar, .TrimStack ToolBar {
+    background-color: #2f363b;
+    color: #1f2529;
+}
+
+.View, .View Composite, .EditorStack, .MPartStack {
+    background-color: #f5f7f8;
+}
+
+.MPartStack {
+    swt-selected-tab-highlight: #0f9d8f;
+    swt-selected-highlight-top: true;
+    swt-selected-tab-fill: #ffffff;
+    swt-unselected-tabs-color: #eef2f3 #e4e9eb 100%;
+    swt-unselected-hot-tab-color-background: #f8fafb;
+    swt-tab-outline: #d5dadd;
+    swt-outer-keyline-color: #d5dadd;
+    swt-inner-keyline-color: #ffffff;
 }
 
 Tree, Table {
-    swt-selection-background-color: #e6f0f7;
-    swt-selection-foreground-color: #1f2733;
-    swt-hot-background-color: #eef6f9;
+    background-color: #ffffff;
+    color: #1f2529;
+    swt-selection-background-color: #0078d7;
+    swt-selection-foreground-color: #ffffff;
+    swt-hot-background-color: #eef8f6;
+}
+
+Text, Combo, CCombo {
+    background-color: #ffffff;
+    color: #1f2529;
+}
+
+Button {
+    color: #1f2529;
 }
 
 #org-eclipse-ui-StatusLine {
-    background-color: #f4f5f7;
-    color: #4a5260;
+    background-color: #2f363b;
+    color: #d7dde0;
 }
 
 Section, .View Section {
-    border-color: #d7dade;
+    border-color: #d5dadd;
 }
 
-/* Filter panel surface — pure white, overriding the editor-wide #f8f8f8 rule above.
+/* No global `Hyperlink { color }` rule: e4 CSS async-overrides per-widget setForeground in ConditionRow/SortRow. */
+
+/* Filter panel surface — pure white, overriding the editor-wide workspace rule above.
    The id is set in ResultSetFilterPanel constructor via setData("org.eclipse.e4.ui.css.id", ...). */
 #navieaver-filter-panel,
 #navieaver-filter-panel Composite,
 #navieaver-filter-panel ToolBar {
     background-color: #ffffff;
+    color: #1f2529;
 }
 
 /* Drag handle at the bottom of the filter panel — also serves as the visible divider
    between the filter area and the table grid below. Medium gray (Eclipse part-sash style)
    so the boundary is clear on the white filter background. MouseDown opens an SWT.Tracker. */
 #navieaver-filter-panel-drag-handle {
-    background-color: #a0a0a0;
+    background-color: #8b949b;
 }

@@ -151,7 +151,7 @@ class ConditionRow {
         if (kind == ResultSetFilterPanel.RowKind.CONDITION) {
             notLabel = new Label(rowComposite, SWT.NONE);
             notLabel.setText("NOT");
-            notLabel.setForeground(parent.getDisplay().getSystemColor(SWT.COLOR_RED));
+            notLabel.setForeground(panel.dangerColor());
             notLabel.setBackground(white);
             GridData notGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             notGd.exclude = true;
@@ -380,18 +380,18 @@ class ConditionRow {
             columnLabel.setForeground(effectivelyEnabled ? panel.fieldColor() : disabled);
         }
         if (operatorLabel != null && !operatorLabel.isDisposed()) {
-            operatorLabel.setForeground(effectivelyEnabled ? panel.operatorColor() : disabled);
+            operatorLabel.setForeground(effectivelyEnabled ? panel.valueColor() : disabled);
         }
         if (valueLabel != null && !valueLabel.isDisposed()) {
-            Color active = currentValue.isEmpty() ? panel.placeholderColor() : panel.valueColor();
+            Color active = currentValue.isEmpty() ? panel.fieldColor() : panel.valueColor();
             valueLabel.setForeground(effectivelyEnabled ? active : disabled);
         }
         if (connectorLabel != null && !connectorLabel.isDisposed()) {
-            connectorLabel.setForeground(effectivelyEnabled ? panel.operatorColor() : disabled);
+            connectorLabel.setForeground(effectivelyEnabled ? panel.valueColor() : disabled);
         }
         if (notLabel != null && !notLabel.isDisposed()) {
             notLabel.setForeground(effectivelyEnabled
-                ? notLabel.getDisplay().getSystemColor(SWT.COLOR_RED)
+                ? panel.dangerColor()
                 : disabled);
         }
         if (parenLabel != null && !parenLabel.isDisposed()) {

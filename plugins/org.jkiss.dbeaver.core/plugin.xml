@@ -910,7 +910,7 @@
             label="%colorDefinition.org.jkiss.dbeaver.ui.general.accent.label"
             categoryId="org.eclipse.ui.workbenchMisc"
             id="org.jkiss.dbeaver.ui.general.accent"
-            value="51, 135, 197">
+            value="15, 157, 143">
             <description>%colorDefinition.org.jkiss.dbeaver.ui.general.accent.description</description>
         </colorDefinition>
 
@@ -923,28 +923,28 @@
                 label="%colorDefinition.org.jkiss.dbeaver.txn.color.committed.background.label"
                 categoryId="org.jkiss.dbeaver.ui.presentation.qm"
                 id="org.jkiss.dbeaver.txn.color.committed.background"
-                value="184,247,170">
+                value="218,243,229">
             <description>%colorDefinition.org.jkiss.dbeaver.txn.color.committed.background.description</description>
         </colorDefinition>
         <colorDefinition
                 label="%colorDefinition.org.jkiss.dbeaver.txn.color.reverted.background.label"
                 categoryId="org.jkiss.dbeaver.ui.presentation.qm"
                 id="org.jkiss.dbeaver.txn.color.reverted.background"
-                value="247,170,170">
+                value="248,222,218">
             <description>%colorDefinition.org.jkiss.dbeaver.txn.color.reverted.background.description</description>
         </colorDefinition>
         <colorDefinition
                 label="%colorDefinition.org.jkiss.dbeaver.txn.color.transaction.background.label"
                 categoryId="org.jkiss.dbeaver.ui.presentation.qm"
                 id="org.jkiss.dbeaver.txn.color.transaction.background"
-                value="247,228,170">
+                value="248,235,204">
             <description>%colorDefinition.org.jkiss.dbeaver.txn.color.transaction.background.description</description>
         </colorDefinition>
         <colorDefinition
                 label="Read-only labels"
                 categoryId="org.eclipse.ui.workbenchMisc"
                 id="org.jkiss.dbeaver.color.readOnly.foreground"
-                value="244, 132, 0">
+                value="201, 133, 0">
             <description>Color for read-only notification labels and messages</description>
         </colorDefinition>
 
@@ -957,14 +957,14 @@
             label="Test"
             categoryId="org.jkiss.dbeaver.ui.presentation.colors.connectionTypes"
             id="org.jkiss.dbeaver.color.connectionType.qa.background"
-            value="214,250,207">
+            value="214,242,226">
             <description>QA/Test/Stage server</description>
         </colorDefinition>
         <colorDefinition
             label="Production"
             categoryId="org.jkiss.dbeaver.ui.presentation.colors.connectionTypes"
             id="org.jkiss.dbeaver.color.connectionType.prod.background"
-            value="250,207,207">
+            value="247,220,217">
             <description>Production server</description>
         </colorDefinition>
 
