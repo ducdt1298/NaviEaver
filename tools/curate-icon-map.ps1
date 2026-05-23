@@ -601,6 +601,15 @@ $alias = @{
     'csv' = 'file-spreadsheet'
     'html' = 'code-xml'
     'markdown' = 'file-text'
+
+    # eclipse/* fallbacks for standard Eclipse actions
+    'new_object' = 'file-plus'
+    'last_edit_location' = 'history'
+    'quick_search' = 'search'
+
+    # connection/* - generic DB connection icon (not vendor branding)
+    'database_icon' = 'database'
+    'database_icon_big' = 'database'
 }
 
 # Suffix strip patterns: drop these before lookup, in order.
