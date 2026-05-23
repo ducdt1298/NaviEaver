@@ -54,14 +54,12 @@ import org.jkiss.dbeaver.registry.ApplicationPolicyProvider;
 import org.jkiss.dbeaver.registry.BasePlatformImpl;
 import org.jkiss.dbeaver.registry.SWTBrowserRegistry;
 import org.jkiss.dbeaver.registry.timezone.TimezoneRegistry;
-import org.jkiss.dbeaver.registry.updater.VersionDescriptor;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.runtime.ui.DBPPlatformUI;
 import org.jkiss.dbeaver.runtime.ui.console.ConsoleUserInterface;
 import org.jkiss.dbeaver.ui.app.standalone.internal.WorkbenchPatcher;
 import org.jkiss.dbeaver.ui.app.standalone.rpc.DBeaverInstanceServer;
 import org.jkiss.dbeaver.ui.app.standalone.rpc.IInstanceController;
-import org.jkiss.dbeaver.ui.app.standalone.update.VersionUpdateDialog;
 import org.jkiss.dbeaver.utils.GeneralUtils;
 import org.jkiss.dbeaver.utils.RuntimeUtils;
 import org.jkiss.dbeaver.utils.SystemVariablesResolver;
@@ -69,7 +67,6 @@ import org.jkiss.utils.ArrayUtils;
 import org.jkiss.utils.CommonUtils;
 import org.jkiss.utils.IOUtils;
 import org.jkiss.utils.StandardConstants;
-import org.osgi.framework.Version;
 
 import java.io.*;
 import java.lang.reflect.Field;
@@ -779,15 +776,6 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
         int msgResult = messageBox.open();
         shell.dispose();
         return msgResult;
-    }
-
-    public void notifyVersionUpgrade(@NotNull Version currentVersion, @NotNull VersionDescriptor newVersion, boolean showSkip) {
-        VersionUpdateDialog dialog = new VersionUpdateDialog(
-            PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell(),
-            currentVersion,
-            newVersion,
-            showSkip);
-        dialog.open();
     }
 
     public void setResetUserPreferencesOnRestart(boolean resetUserPreferencesOnRestart) {

@@ -21,7 +21,6 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 import org.jkiss.code.NotNull;
 import org.jkiss.dbeaver.Log;
-import org.jkiss.dbeaver.model.impl.app.BaseWorkspaceImpl;
 import org.jkiss.dbeaver.model.runtime.AbstractJob;
 import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
 import org.jkiss.dbeaver.model.runtime.features.DBRFeature;
@@ -47,8 +46,6 @@ public class FeatureStatisticsCollector implements DBRFeatureTracker {
 
     private static final long TRACK_PERIOD = 5000;
     public static final String ACTIVITY_LOGS_DIR = ".activity-logs";
-
-    private static final boolean SEND_STATS_ON_SHUTDOWN = true;
 
     private final List<TrackingMessage> messages = new ArrayList<>();
 
@@ -190,7 +187,6 @@ public class FeatureStatisticsCollector implements DBRFeatureTracker {
     public void startTracking() {
         if (UIStatisticsActivator.isTrackingEnabled()) {
             startMonitor();
-            sendCollectedStatistics(true);
         }
     }
 
@@ -206,14 +202,6 @@ public class FeatureStatisticsCollector implements DBRFeatureTracker {
             }
             trackStream = null;
         }
-        if (SEND_STATS_ON_SHUTDOWN && UIStatisticsActivator.isTrackingEnabled()) {
-            sendCollectedStatistics(false);
-        }
-    }
-
-    private void sendCollectedStatistics(boolean detached) {
-        String workspaceId = BaseWorkspaceImpl.readWorkspaceIdProperty() + "-" + BaseWorkspaceImpl.getLocalHostId();
-        new StatisticsTransmitter(workspaceId).send(detached);
     }
 
 }

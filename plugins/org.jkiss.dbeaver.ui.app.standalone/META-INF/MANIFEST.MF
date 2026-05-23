@@ -9,8 +9,7 @@ Bundle-Version: 26.1.0.qualifier
 Bundle-Release-Date: 20260601
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Export-Package: org.jkiss.dbeaver.ui.app.standalone,
- org.jkiss.dbeaver.ui.app.standalone.rpc,
- org.jkiss.dbeaver.ui.app.standalone.update
+ org.jkiss.dbeaver.ui.app.standalone.rpc
 Import-Package: org.w3c.css.sac
 Require-Bundle: org.eclipse.e4.ui.css.core,
  org.eclipse.e4.ui.css.swt,

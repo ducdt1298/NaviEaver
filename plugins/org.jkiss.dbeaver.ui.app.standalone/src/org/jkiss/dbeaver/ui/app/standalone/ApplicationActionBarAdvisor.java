@@ -49,7 +49,6 @@ import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.ui.*;
 import org.jkiss.dbeaver.ui.app.standalone.about.AboutBoxAction;
 import org.jkiss.dbeaver.ui.app.standalone.internal.CoreApplicationMessages;
-import org.jkiss.dbeaver.ui.app.standalone.update.CheckForUpdateAction;
 import org.jkiss.dbeaver.ui.controls.StatusLineContributionItemEx;
 import org.jkiss.dbeaver.ui.navigator.actions.ToggleViewAction;
 import org.jkiss.dbeaver.ui.navigator.database.DatabaseNavigatorView;
@@ -77,8 +76,6 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
     public static final String M_ALT_HELP = "dbhelp";
 
     protected IActionDelegate aboutAction;
-    protected CheckForUpdateAction checkUpdatesAction;
-    protected IWorkbenchAction showHelpAction;
     protected IWorkbenchAction newWindowAction;
     private IWorkbenchAction openWorkspaceAction;
 
@@ -137,10 +134,8 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
         //aboutAction = ActionFactory.ABOUT.create(window);
         //register(aboutAction);
         aboutAction = new AboutBoxAction(window);
-        register(showHelpAction = ActionFactory.HELP_CONTENTS.create(window));
-//        register(searchHelpAction = ActionFactory.HELP_SEARCH.create(window));
-//        register(dynamicHelpAction = ActionFactory.DYNAMIC_HELP.create(window));
-        checkUpdatesAction = new CheckForUpdateAction();
+        // NaviEaver: Help Contents (F1 → dbeaver.com/docs) and the DBeaver version checker /
+        // P2 update hijack are intentionally not registered — internal-only build.
 
         newWindowAction = ActionFactory.OPEN_NEW_WINDOW.create(window);
         register(newWindowAction);
@@ -150,12 +145,6 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
             register(openWorkspaceAction);
         }
 
-//        historyBackAction = ActionFactory.BACKWARD_HISTORY.create(window);
-//        register(historyBackAction);
-//        historyForwardAction = ActionFactory.FORWARD_HISTORY.create(window);
-//        register(historyForwardAction);
-
-        CheckForUpdateAction.deactivateStandardHandler(window);
         ApplicationPolicyService.getInstance().disableStandardProductModification(window.getService(ICommandService.class));
     }
 
@@ -296,14 +285,10 @@ public class ApplicationActionBarAdvisor extends ActionBarAdvisor
         }
 
         {
-            // Help
+            // Help — NaviEaver keeps only About + the misc items contributed by plugin.xml
+            // (Collect Diagnostic Info, Reset Settings, Clear History). Help Contents, Installation
+            // Details, Check for Updates and Install New Software are intentionally omitted.
             helpMenu.add(ActionUtils.makeAction(aboutAction, null, null, "about-box", CoreMessages.actions_menu_about, null, null));
-            helpMenu.add(showHelpAction);
-            helpMenu.add(new Separator());
-            helpMenu.add(ActionUtils.makeCommandContribution(workbenchWindow, "org.eclipse.ui.help.installationDialog"));
-            helpMenu.add(new Separator());
-            helpMenu.add(new GroupMarker("installation_help"));
-            helpMenu.add(new Separator());
             helpMenu.add(new GroupMarker(IWorkbenchActionConstants.MB_ADDITIONS));
         }
     }

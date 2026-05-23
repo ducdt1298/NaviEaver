@@ -19,8 +19,7 @@ Export-Package: org.jkiss.dbeaver.registry,
  org.jkiss.dbeaver.registry.project,
  org.jkiss.dbeaver.registry.settings,
  org.jkiss.dbeaver.registry.storage,
- org.jkiss.dbeaver.registry.task,
- org.jkiss.dbeaver.registry.updater
+ org.jkiss.dbeaver.registry.task
 Require-Bundle: org.eclipse.core.expressions,
  org.objectweb.asm,
  org.jkiss.dbeaver.model;visibility:=reexport,

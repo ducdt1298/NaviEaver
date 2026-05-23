@@ -418,11 +418,6 @@ public class GeneralUtils {
     }
 
     @NotNull
-    public static String getProductEarlyAccessURL() {
-        return Platform.getProduct().getProperty("earlyAccessURL");
-    }
-
-    @NotNull
     public static String getExpressionParseMessage(@NotNull Exception e) {
         String message = e.getMessage();
         if (message == null) {

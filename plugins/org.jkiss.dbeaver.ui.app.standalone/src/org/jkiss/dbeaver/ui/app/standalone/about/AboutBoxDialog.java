@@ -22,18 +22,12 @@ import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.resource.JFaceColors;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.BusyIndicator;
-import org.eclipse.swt.events.MouseAdapter;
-import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.*;
-import org.eclipse.ui.IWorkbenchWindow;
-import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.handlers.IHandlerService;
 import org.eclipse.ui.plugin.AbstractUIPlugin;
 import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.core.CoreMessages;
@@ -137,27 +131,9 @@ public class AboutBoxDialog extends InformationDialog
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
         titleLabel.setLayoutData(gd);
-        titleLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseDoubleClick(MouseEvent e) {
-                BusyIndicator.showWhile(getShell().getDisplay(), new Runnable() {
-                    @Override
-                    public void run() {
-                        // Do not create InstallationDialog directly
-                        // but execute "org.eclipse.ui.help.installationDialog" command
-                        IWorkbenchWindow workbenchWindow = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
-                        IHandlerService service = workbenchWindow.getService(IHandlerService.class);
-                        if (service != null) {
-                            try {
-                                service.executeCommand("org.eclipse.ui.help.installationDialog", null); //$NON-NLS-1$
-                            } catch (Exception e1) {
-                                // just ignore error
-                            }
-                        }
-                    }
-                });
-            }
-        });
+        // NaviEaver: previously a double-click on the subtitle opened the Eclipse Installation
+        // Details dialog (which exposes Check-for-Updates / Software-Sites tabs). Removed —
+        // internal-only build, user shouldn't be able to reach upstream update UI.
 
         if (splashImage == null) {
             try {
