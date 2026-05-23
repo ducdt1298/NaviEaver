@@ -397,7 +397,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
                         }
                     };
                     page.addPartListener(holder[0]);
-                    log.info("Startup nav-sync: active editor still lazy — listening for input swap");
+                    log.debug("Startup nav-sync: active editor still lazy — listening for input swap");
                 }
             } catch (Throwable e) {
                 log.warn("Could not sync navigator with active editor on startup", e);
@@ -442,7 +442,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
             log.debug("Startup nav-sync: navigator view not yet instantiated");
             return false;
         }
-        log.info("Startup nav-sync: revealing node for editor '" + activeEditor.getTitle()
+        log.debug("Startup nav-sync: revealing node for editor '" + activeEditor.getTitle()
             + "' (input=" + input.getClass().getSimpleName() + ")");
         NavigatorHandlerLinkEditor.linkEditorWithNavigator(window, navigatorView, activeEditor, false);
         // Restore focus to the editor (we just took it with VIEW_ACTIVATE).
