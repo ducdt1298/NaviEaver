@@ -471,7 +471,7 @@
 "plugins/org.jkiss.dbeaver.ui/icons/sql/rollback.svg","lucide","undo-2","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/sql/row_add.svg","lucide","plus","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/sql/row_copy.svg","lucide","copy","auto"
-"plugins/org.jkiss.dbeaver.ui/icons/sql/row_delete.svg","lucide","trash-2","auto"
+"plugins/org.jkiss.dbeaver.ui/icons/sql/row_delete.svg","lucide","minus","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/sql/row_edit.svg","lucide","pencil","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/sql/save_to_database.svg","lucide","database","auto"
 "plugins/org.jkiss.dbeaver.ui/icons/sql/sql_analyse.svg","lucide","lightbulb","auto"
