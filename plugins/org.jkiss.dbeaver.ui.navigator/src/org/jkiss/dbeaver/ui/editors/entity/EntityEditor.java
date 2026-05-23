@@ -631,8 +631,8 @@ public class EntityEditor extends MultiPageDatabaseEditor
                         propEditorIndex,
                         node.getNodeTypeLabel() + UINavigatorMessages.editors_entity_properties_tooltip_suffix
                     );
-                    setPageImage(propEditorIndex, DBeaverIcons.getImage(node.getNodeIconDefault()));
                 }
+                setPageImage(propEditorIndex, DBeaverIcons.getImage(UIIcon.PROPERTIES));
             }
         }
 
