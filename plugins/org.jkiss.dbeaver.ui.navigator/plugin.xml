@@ -931,19 +931,6 @@
     </extension>
 
     <extension point="org.eclipse.ui.menus">
-        <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.navigator.filter.toolbar.connected?after=additions">
-            <separator name="filters" visible="true"/>
-            <command commandId="org.jkiss.dbeaver.navigator.filter.connected"/>
-        </menuContribution>
-
-        <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.navigator.filter.toolbar.type?after=additions">
-            <command commandId="org.jkiss.dbeaver.navigator.filter.object.type" id="org.jkiss.dbeaver.navigator.filter.object.type.menu" style="pulldown"/>
-        </menuContribution>
-
-        <menuContribution allPopups="false" locationURI="menu:org.jkiss.dbeaver.navigator.filter.object.type.menu">
-            <dynamic id="org.jkiss.dbeaver.navigator.filter.object.type.dynamic" class="org.jkiss.dbeaver.ui.navigator.actions.NavigatorHandlerFilterObjectType$MenuContributor"/>
-        </menuContribution>
-
         <!-- Tools toolbar -->
         <menuContribution allPopups="false" locationURI="toolbar:org.eclipse.ui.main.toolbar?after=additions">
             <toolbar id="dbeaver-tools" label="Database Tools Toolbar">

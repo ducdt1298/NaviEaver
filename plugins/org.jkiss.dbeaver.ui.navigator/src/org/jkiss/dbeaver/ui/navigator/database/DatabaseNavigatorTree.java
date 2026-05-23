@@ -986,8 +986,6 @@ public class DatabaseNavigatorTree extends Composite implements INavigatorListen
             super.createFilterControls(parent);
 
             if (navigatorFilter instanceof DatabaseNavigatorTreeFilter dnf && !dnf.isConnectionsOnly()) {
-                ((GridLayout) parent.getLayout()).numColumns++;
-
                 final ToolBarManager filterManager = new ToolBarManager();
                 filterManager.add(new Separator(IWorkbenchActionConstants.MB_ADDITIONS));
 
@@ -1008,8 +1006,16 @@ public class DatabaseNavigatorTree extends Composite implements INavigatorListen
                     menuService.populateContributionManager(filterManager, FILTER_TOOLBAR_CONNECTED_CONTRIBUTION_ID);
                 }
 
-                filterManager.createControl(parent);
-                parent.addDisposeListener(e -> filterManager.dispose());
+                // Only allocate a grid column for the toolbar when something actually
+                // contributed to it. The constructor adds an MB_ADDITIONS separator at
+                // index 0; anything beyond that counts as a real contribution.
+                if (filterManager.getItems().length > 1) {
+                    ((GridLayout) parent.getLayout()).numColumns++;
+                    filterManager.createControl(parent);
+                    parent.addDisposeListener(e -> filterManager.dispose());
+                } else {
+                    filterManager.dispose();
+                }
             }
 
             return parent;
