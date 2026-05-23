@@ -286,8 +286,12 @@ public class SQLServerConnectionPage extends ConnectionPageWithAuth implements I
             dbText.setText(CommonUtils.notEmpty(databaseName));
         }
         if (showAllDatabases != null) {
-            showAllDatabases.setSelection(
-                CommonUtils.toBoolean(connectionInfo.getProviderProperty(SQLServerConstants.PROP_SHOW_ALL_DATABASES)));
+            // NaviEaver Navicat-style: tick "Show all databases" by default for NEW Azure /
+            // Babelfish connections. Existing connections keep their stored value (null falls
+            // back to false for backend-compat with the upstream "show only the connected DB" default).
+            showAllDatabases.setSelection(CommonUtils.getBoolean(
+                connectionInfo.getProviderProperty(SQLServerConstants.PROP_SHOW_ALL_DATABASES),
+                getSite().isNew()));
         }
         showAllSchemas.setSelection(CommonUtils.toBoolean(connectionInfo.getProviderProperty(SQLServerConstants.PROP_SHOW_ALL_SCHEMAS)));
         if (trustServerCertificate != null) {

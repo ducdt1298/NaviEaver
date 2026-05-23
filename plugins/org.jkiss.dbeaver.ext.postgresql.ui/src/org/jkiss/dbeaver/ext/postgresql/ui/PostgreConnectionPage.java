@@ -234,9 +234,14 @@ public class PostgreConnectionPage extends ConnectionPageWithAuth implements IDi
             dbText.setText(databaseName);
         }
         if (showNonDefault != null) {
+            // NaviEaver Navicat-style: tick "Show all databases" by default for NEW connections
+            // so the user immediately sees every DB on the server. Existing connections keep
+            // their explicitly stored value; only the null/unset case falls back to the global pref.
+            boolean fallback = getSite().isNew()
+                || DBWorkbench.getPlatform().getPreferenceStore().getBoolean(PostgreConstants.PROP_SHOW_NON_DEFAULT_DB);
             showNonDefault.setSelection(CommonUtils.getBoolean(
                 connectionInfo.getProviderProperty(PostgreConstants.PROP_SHOW_NON_DEFAULT_DB),
-                DBWorkbench.getPlatform().getPreferenceStore().getBoolean(PostgreConstants.PROP_SHOW_NON_DEFAULT_DB)));
+                fallback));
         }
         final boolean useURL = connectionInfo.getConfigurationType() == DBPDriverConfigurationType.URL;
         if (useURL) {

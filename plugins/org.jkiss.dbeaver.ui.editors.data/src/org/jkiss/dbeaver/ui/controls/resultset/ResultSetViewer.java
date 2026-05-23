@@ -4776,6 +4776,17 @@ public class ResultSetViewer extends Viewer
         return saveChanges(monitor, settings, null);
     }
 
+    @Override
+    public boolean applyChangesSilent() {
+        if (!isDirty()) {
+            return true;
+        }
+        if (getDataSource() == null) {
+            return false;
+        }
+        return saveChanges(new VoidProgressMonitor(), new ResultSetSaveSettings(), null);
+    }
+
     /**
      * Saves changes to database
      * @param monitor monitor. If null then save will be executed in async job

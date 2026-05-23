@@ -82,6 +82,10 @@ public final class ResultSetPreferences {
     public static final String RESULT_SET_SHOW_FILTERS_IN_SINGLE_TAB_MODE = "resultset.behavior.showFiltersPanelInSingleTabMode"; //$NON-NLS-1$
     public static final String RESULT_SET_DOUBLE_CLICK = "resultset.behavior.doubleClick"; //$NON-NLS-1$
     public static final String RESULT_SET_INLINE_ENTER = "resultset.behavior.inlineEnter";
+    // NaviEaver Navicat-style auto-commit: when ON, pressing Enter in an inline cell editor or
+    // moving the cursor to a different row will silently commit pending row changes to the DB,
+    // bypassing the SavePreviewDialog. Manual Ctrl+S still respects RESULT_SET_CONFIRM_BEFORE_SAVE.
+    public static final String RESULT_SET_AUTO_COMMIT_ON_ROW_LEAVE = "resultset.autocommit.onRowLeave"; //$NON-NLS-1$
     public static final String RESULT_SET_ROW_BATCH_SIZE = "resultset.show.row.batch.size"; //$NON-NLS-1$
     public static final String RESULT_SET_MAX_COLUMN_DEF_WIDTH = "resultset.max.column.def.width"; //$NON-NLS-1$
     

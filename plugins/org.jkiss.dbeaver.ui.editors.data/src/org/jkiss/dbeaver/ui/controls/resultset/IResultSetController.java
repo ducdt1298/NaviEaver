@@ -129,6 +129,16 @@ public interface IResultSetController extends IDataController, DBPContextProvide
 
     boolean applyChanges(@Nullable DBRProgressMonitor monitor, @NotNull ResultSetSaveSettings settings);
 
+    /**
+     * Synchronous, silent commit used by NaviEaver auto-commit (Enter / row-leave). Bypasses
+     * the SavePreviewDialog regardless of RESULT_SET_CONFIRM_BEFORE_SAVE. Returns true on success
+     * or when there is nothing to commit. Default impl returns false so controllers that don't
+     * support silent commits cause callers to fall back to manual save.
+     */
+    default boolean applyChangesSilent() {
+        return false;
+    }
+
     void rejectChanges();
 
     @Nullable

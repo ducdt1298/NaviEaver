@@ -112,6 +112,22 @@ public class SpreadsheetPresentation extends AbstractPresentation
     @Nullable
     private DBDAttributeBinding curAttribute;
     private int columnOrder = SWT.DEFAULT;
+    // Re-entry guard for the auto-commit cursor-revert path in updateGridCursor: when a silent
+    // commit on row-leave fails we move the cursor back to the old cell, which itself fires a
+    // selection event re-entering updateGridCursor. The flag short-circuits that re-entry.
+    private boolean revertingCursorAfterFailedCommit;
+    // Set true when the latest bulk edit (via updateSelectionValue) covered every row of one or
+    // more columns — Navicat treats this as a "review-required" batch and disables auto-commit
+    // until the user explicitly saves (Ctrl+S) or rejects (Esc/toolbar). Cleared on manual save/reject.
+    private boolean pendingFullColumnEdit;
+    // Snapshot of the cell range touched by the latest bounded bulk edit. While the cursor stays
+    // inside this range, auto-commit is deferred. Cleared once the cursor moves outside, or on
+    // manual save/reject. Empty set = no pending range edit.
+    private Set<GridPos> pendingRangeEdit = Set.of();
+    // Row indices covered by pendingRangeEdit. Auto-commit is also deferred when the cursor moves
+    // to a cell on one of these rows even if the column is outside the original range — matches
+    // Navicat where the gate is "are any cells in the user's editing scope still dirty in this row".
+    private Set<Integer> pendingRangeEditRows = Set.of();
 
     private final Map<SpreadsheetValueController, IValueEditorStandalone> openEditors = new HashMap<>();
 
@@ -179,6 +195,14 @@ public class SpreadsheetPresentation extends AbstractPresentation
             spreadsheet.cancelInlineEditor();
         }
         super.applyChanges();
+        // Manual or silent commit just persisted everything — clear the Navicat bulk-edit gates.
+        clearBulkEditScope();
+    }
+
+    @Override
+    public void rejectChanges() {
+        super.rejectChanges();
+        clearBulkEditScope();
     }
 
     @Override
@@ -456,9 +480,19 @@ public class SpreadsheetPresentation extends AbstractPresentation
         }
         
         ResultSetRow curRow = controller.getCurrentRow();
+        DBDAttributeBinding oldAttribute = curAttribute;
+        ResultSetRow oldRow = curRow;
         if (!controller.isRecordMode()) {
             changed = (newRow != null && curRow != newRow.getElement()) ||
                 (newCol != null && curAttribute != newCol.getElement());
+            boolean rowLeft = oldRow != null && newRow != null
+                && newRow.getElement() instanceof ResultSetRow rsr && rsr != oldRow;
+            if (rowLeft && shouldAutoCommitOnRowLeave()) {
+                if (!controller.applyChangesSilent()) {
+                    revertCursor(oldRow, oldAttribute);
+                    return;
+                }
+            }
             if (newRow != null && newRow.getElement() instanceof ResultSetRow resultSetRow) {
                 curRow = resultSetRow;
                 controller.setCurrentRow(curRow);
@@ -475,6 +509,14 @@ public class SpreadsheetPresentation extends AbstractPresentation
                 newCol.getElement() instanceof ResultSetRow resultSetRow &&
                 curRow != newCol.getElement())
             {
+                // Record mode: "row leave" semantically means the navigated record (which is a
+                // column in this layout) changes. Same Navicat auto-commit applies.
+                if (oldRow != null && oldRow != resultSetRow && shouldAutoCommitOnRowLeave()) {
+                    if (!controller.applyChangesSilent()) {
+                        revertCursor(oldRow, oldAttribute);
+                        return;
+                    }
+                }
                 curRow = resultSetRow;
                 controller.setCurrentRow(curRow);
             }
@@ -484,6 +526,89 @@ public class SpreadsheetPresentation extends AbstractPresentation
             ResultSetPropertyTester.firePropertyChange(ResultSetPropertyTester.PROP_CAN_MOVE);
             ResultSetPropertyTester.firePropertyChange(ResultSetPropertyTester.PROP_EDITABLE);
             spreadsheet.redrawGrid();
+        }
+    }
+
+    private boolean shouldAutoCommitOnRowLeave() {
+        if (revertingCursorAfterFailedCommit) {
+            return false;
+        }
+        if (!getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_AUTO_COMMIT_ON_ROW_LEAVE)) {
+            return false;
+        }
+        if (!controller.getModel().isDirty()) {
+            return false;
+        }
+        // Navicat parity: a full-column bulk edit blocks auto-commit until manual Save/Reject.
+        if (pendingFullColumnEdit) {
+            return false;
+        }
+        // Navicat parity: while the cursor stays on ANY row covered by the last bulk-edited
+        // range, defer the commit — even if the focused column is outside the original range.
+        // Only after the cursor leaves all of those rows do we let the commit fire.
+        if (!pendingRangeEditRows.isEmpty()) {
+            GridPos focus = spreadsheet.getCursorPosition();
+            if (focus != null && pendingRangeEditRows.contains(focus.row)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Called from {@link SpreadsheetValueController#updateSelectionValue} right before applying
+     * a bulk edit. Records whether the selection spans entire column(s) (block manual save) or a
+     * bounded range (defer commit until cursor leaves the range). Single-cell selections clear
+     * any prior snapshot so the previous gating doesn't leak into normal single-cell editing.
+     */
+    private void snapshotBulkEditScope(@NotNull Collection<GridPos> selection) {
+        if (selection.size() <= 1) {
+            pendingFullColumnEdit = false;
+            pendingRangeEdit = Set.of();
+            pendingRangeEditRows = Set.of();
+            return;
+        }
+        int rowCount = spreadsheet.getItemCount();
+        Map<Integer, Set<Integer>> rowsByCol = new HashMap<>();
+        for (GridPos p : selection) {
+            rowsByCol.computeIfAbsent(p.col, k -> new HashSet<>()).add(p.row);
+        }
+        boolean fullColumn = rowCount > 0
+            && rowsByCol.values().stream().allMatch(rows -> rows.size() == rowCount);
+        if (fullColumn) {
+            pendingFullColumnEdit = true;
+            pendingRangeEdit = Set.of();
+            pendingRangeEditRows = Set.of();
+        } else {
+            pendingFullColumnEdit = false;
+            pendingRangeEdit = new HashSet<>(selection);
+            Set<Integer> rows = new HashSet<>();
+            for (GridPos p : selection) {
+                rows.add(p.row);
+            }
+            pendingRangeEditRows = rows;
+        }
+    }
+
+    private void clearBulkEditScope() {
+        pendingFullColumnEdit = false;
+        pendingRangeEdit = Set.of();
+        pendingRangeEditRows = Set.of();
+    }
+
+    private void revertCursor(@NotNull ResultSetRow targetRow, @Nullable DBDAttributeBinding targetAttribute) {
+        revertingCursorAfterFailedCommit = true;
+        try {
+            boolean recordMode = controller.isRecordMode();
+            IGridColumn col = spreadsheet.getColumnByElement(recordMode ? targetRow : targetAttribute);
+            IGridRow row = spreadsheet.getRowByElement(
+                recordMode ? 0 : targetRow.getVisualNumber(),
+                recordMode ? targetAttribute : targetRow);
+            if (col != null && row != null) {
+                spreadsheet.setCursor(new GridCell(col, row), false, true, false);
+            }
+        } finally {
+            revertingCursorAfterFailedCommit = false;
         }
     }
 
@@ -1362,12 +1487,27 @@ public class SpreadsheetPresentation extends AbstractPresentation
         if (inline) {
             if (activeInlineEditor != null) {
                 spreadsheet.showCellEditor(placeholder);
-                if (activeInlineEditor instanceof BaseValueEditor<?> bve && CommonUtils.getBoolean(
-                        getPreferenceStore().getString(ResultSetPreferences.RESULT_SET_INLINE_ENTER))) {
+                boolean inlineEnter = CommonUtils.getBoolean(
+                    getPreferenceStore().getString(ResultSetPreferences.RESULT_SET_INLINE_ENTER));
+                boolean autoCommitOnEnter = getPreferenceStore().getBoolean(
+                    ResultSetPreferences.RESULT_SET_AUTO_COMMIT_ON_ROW_LEAVE);
+                if (activeInlineEditor instanceof BaseValueEditor<?> bve && (inlineEnter || autoCommitOnEnter)) {
                     bve.addAdditionalTraverseActions((it) -> {
                         //We don't want to create another listener due to baseValueTraverseListener
                         //removing any information about traverse event and setting it to TRAVERSE_NONE
-                        if (it.detail == SWT.TRAVERSE_RETURN) {
+                        if (it.detail != SWT.TRAVERSE_RETURN) {
+                            return;
+                        }
+                        // BaseValueEditor's TRAVERSE_RETURN handler already ran saveValue +
+                        // closeInlineEditor before invoking us, so the model holds the new value
+                        // and is dirty. Commit silently. On failure abort the cursor move so the
+                        // user sees the error dialog and stays on the offending row.
+                        if (autoCommitOnEnter && controller.getModel().isDirty()) {
+                            if (!controller.applyChangesSilent()) {
+                                return;
+                            }
+                        }
+                        if (inlineEnter) {
                             final Event applyEvent = new Event();
                             if ((it.stateMask & SWT.SHIFT) == 0) {
                                 applyEvent.keyCode = SWT.ARROW_DOWN;
@@ -3415,18 +3555,17 @@ public class SpreadsheetPresentation extends AbstractPresentation
         public void nextInlineEditor(boolean next) {
             spreadsheet.cancelInlineEditor();
             int colOffset = next ? 1 : -1;
-            int rowOffset = 0;
-            //final int rowCount = spreadsheet.getItemCount();
             final int colCount = spreadsheet.getColumnCount();
             final GridPos curPosition = spreadsheet.getCursorPosition();
+            // Navicat parity: Tab / Shift+Tab cycles between cells of the SAME row. At the right
+            // edge it wraps to the first column of the same row; at the left edge it wraps to the
+            // last column. It does not jump to the next/previous row.
             if (colOffset > 0 && curPosition.col + colOffset >= colCount) {
-                colOffset = -colCount;
-                rowOffset = 1;
+                colOffset = -curPosition.col;
             } else if (colOffset < 0 && curPosition.col + colOffset < 0) {
-                colOffset = colCount;
-                rowOffset = -1;
+                colOffset = (colCount - 1) - curPosition.col;
             }
-            spreadsheet.shiftCursor(colOffset, rowOffset, false);
+            spreadsheet.shiftCursor(colOffset, 0, false);
             openValueEditor(true);
         }
 
@@ -3446,6 +3585,9 @@ public class SpreadsheetPresentation extends AbstractPresentation
             ResultSetValuePath origRowValuePath = cellLocation.getValuePath();
             try {
                 Collection<GridPos> ssSelection = spreadsheet.getSelection();
+                // Snapshot bulk-edit scope for Navicat-style auto-commit gating.
+                // Single-cell edits keep existing behavior (no snapshot, auto-commit on row leave).
+                snapshotBulkEditScope(ssSelection);
                 for (GridPos pos : ssSelection) {
                     GridColumn gridColumn = spreadsheet.getColumn(pos.col);
                     IGridRow gridRow = spreadsheet.getRow(pos.row);
