@@ -520,7 +520,11 @@ public abstract class SQLEditorBase extends BaseTextEditor implements
     @Override
     protected IVerticalRulerColumn createAnnotationRulerColumn(CompositeRuler ruler) {
         if (isAnnotationRulerVisible()) {
-            return super.createAnnotationRulerColumn(ruler);
+            // Eclipse's super uses VERTICAL_RULER_WIDTH=12, which clips DBeaver's 16x16
+            // annotation icons on the right against the adjacent line-number column.
+            // 14 is a compromise: ~2px of the icon still gets clipped but the gap before
+            // the line numbers stays compact.
+            return new AnnotationRulerColumn(14, getAnnotationAccess());
         } else {
             return new AnnotationRulerColumn(0, getAnnotationAccess());
         }

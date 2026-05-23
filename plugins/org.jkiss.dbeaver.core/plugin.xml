@@ -487,7 +487,12 @@
         <!-- Database toolbar -->
         <menuContribution allPopups="false" locationURI="toolbar:org.eclipse.ui.main.toolbar?before=additions">
             <toolbar id="dbeaver-general" label="%toolbar.dbeaver-general.label">
-                <command commandId="org.jkiss.dbeaver.core.new.connection" id="org.jkiss.dbeaver.core.menu.newConnection" style="pulldown">
+                <command commandId="org.jkiss.dbeaver.core.new.connection"
+                         label="Connection"
+                         tooltip="Create new database connection"
+                         mode="FORCE_TEXT"
+                         id="org.jkiss.dbeaver.core.menu.newConnection"
+                         style="pulldown">
                     <visibleWhen checkEnabled="true">
                         <and>
                             <test property="org.jkiss.dbeaver.core.global.ui.canCreateConnection"/>

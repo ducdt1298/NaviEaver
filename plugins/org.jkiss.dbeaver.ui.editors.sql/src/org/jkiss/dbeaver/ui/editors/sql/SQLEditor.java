@@ -27,6 +27,7 @@ import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.text.*;
 import org.eclipse.jface.text.source.SourceViewer;
+import org.eclipse.jface.viewers.ISelectionChangedListener;
 import org.eclipse.jface.viewers.ISelectionProvider;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.SWT;
@@ -246,6 +247,9 @@ public class SQLEditor extends SQLEditorBase implements
     private Boolean isDisableFetchResultSet = null;
     private boolean datasourceChanged;
     private volatile boolean isPartControlInitialized = false;
+
+    private ISelectionChangedListener hasSelectionListener;
+    private boolean lastHadSelection;
 
     private final ArrayList<SQLEditorAddIn> addIns = new ArrayList<>();
 
@@ -1160,6 +1164,17 @@ public class SQLEditor extends SQLEditorBase implements
                 textWidget.addModifyListener(this::onTextChange);
                 textWidget.addFocusListener(FocusListener.focusGainedAdapter(focusEvent -> refreshActions()));
             }
+            ISelectionProvider sp = viewer.getSelectionProvider();
+            if (sp != null) {
+                hasSelectionListener = event -> {
+                    boolean has = event.getSelection() instanceof ITextSelection ts && ts.getLength() > 0;
+                    if (has != lastHadSelection) {
+                        lastHadSelection = has;
+                        SQLEditorPropertyTester.firePropertyChange(SQLEditorPropertyTester.PROP_HAS_SELECTION);
+                    }
+                };
+                sp.addSelectionChangedListener(hasSelectionListener);
+            }
         }
         suggestionTextPainter = new SQLSuggestionTextPainter(getViewer());
         suggestionTextPainter.enable();
@@ -1304,7 +1319,7 @@ public class SQLEditor extends SQLEditorBase implements
      */
     private void createTopToolbar(Composite sqlEditorPanel) {
         topToolbar = new Composite(sqlEditorPanel, SWT.NONE);
-        GridLayout toolbarLayout = new GridLayout(5, false);
+        GridLayout toolbarLayout = new GridLayout(4, false);
         toolbarLayout.marginHeight = 2;
         toolbarLayout.marginWidth = 4;
         toolbarLayout.horizontalSpacing = 6;
@@ -1336,15 +1351,7 @@ public class SQLEditor extends SQLEditorBase implements
         topSchemaCombo.setLayoutData(schGd);
         topSchemaCombo.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> onTopSchemaSelected()));
 
-        // Vertical separator between dropdowns and the action toolbar.
-        Label sep = new Label(topToolbar, SWT.SEPARATOR | SWT.VERTICAL);
-        GridData sepGd = new GridData(SWT.LEFT, SWT.FILL, false, true);
-        sepGd.heightHint = 22;
-        sep.setLayoutData(sepGd);
-
-        // Reassign topBarMan to the horizontal action toolbar. updateMultipleResultsPerTabToolItem
-        // and other call sites that reference topBarMan continue to work transparently.
-        topBarMan = new ToolBarManager(SWT.HORIZONTAL | SWT.FLAT);
+        topBarMan = new ToolBarManager(SWT.HORIZONTAL | SWT.FLAT | SWT.RIGHT);
         final IMenuService menuService = getSite().getService(IMenuService.class);
         if (menuService != null) {
             menuService.populateContributionManager(topBarMan, SIDE_TOP_TOOLBAR_CONTRIBUTION_ID);
@@ -3719,6 +3726,16 @@ public class SQLEditor extends SQLEditorBase implements
 
     @Override
     public void dispose() {
+        if (hasSelectionListener != null) {
+            SourceViewer viewer = getViewer();
+            if (viewer != null) {
+                ISelectionProvider sp = viewer.getSelectionProvider();
+                if (sp != null) {
+                    sp.removeSelectionChangedListener(hasSelectionListener);
+                }
+            }
+            hasSelectionListener = null;
+        }
         if (extraPresentationManager != null) {
             extraPresentationManager.dispose();
         }
