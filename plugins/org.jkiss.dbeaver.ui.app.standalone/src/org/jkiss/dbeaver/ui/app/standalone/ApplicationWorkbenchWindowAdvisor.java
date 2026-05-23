@@ -54,8 +54,6 @@ import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.actions.datasource.DataSourceHandler;
 import org.jkiss.dbeaver.ui.editors.DatabaseEditorPreferences;
 import org.jkiss.dbeaver.ui.editors.EditorUtils;
-import org.jkiss.dbeaver.utils.GeneralUtils;
-
 import java.util.StringJoiner;
 
 public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor implements DBPProjectListener, IResourceChangeListener {
@@ -731,9 +729,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
 
     @NotNull
     protected String computeProductTitle() {
-        // NaviEaver carries its own version independent of the DBeaver engine it's built on;
-        // display both so it's obvious which upstream version the build is layered on.
-        return "NaviEaver 0.0.1 (Powered by DBeaver " + GeneralUtils.getPlainVersion() + ")";
+        return "NaviEaver 0.0.1 (Powered by DBeaver)";
     }
 
 }

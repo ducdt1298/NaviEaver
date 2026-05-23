@@ -5170,6 +5170,17 @@ public class ResultSetViewer extends Viewer
             return;
         }
 
+        // Navicat parity: confirm before marking rows for deletion. ConfirmationDialog persists
+        // the user's "don't ask again" choice per confirm id (tri-state preference).
+        if (ConfirmationDialog.confirmAction(
+                viewerPanel.getShell(),
+                ConfirmationDialog.WARNING,
+                ResultSetPreferences.CONFIRM_RS_DELETE_ROWS,
+                ConfirmationDialog.QUESTION,
+                rowsToDelete.size()) != IDialogConstants.YES_ID) {
+            return;
+        }
+
         int rowsRemoved = 0;
         int lastRowNum = -1;
         for (ResultSetRow row : rowsToDelete) {
