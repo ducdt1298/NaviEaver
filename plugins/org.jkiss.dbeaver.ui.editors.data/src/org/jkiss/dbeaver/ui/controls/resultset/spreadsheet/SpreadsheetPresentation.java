@@ -556,16 +556,31 @@ public class SpreadsheetPresentation extends AbstractPresentation
     }
 
     /**
+     * Public entry-point so non-inline bulk operations (e.g. plain DEL setting many cells to NULL
+     * via {@link org.jkiss.dbeaver.ui.controls.resultset.handler.ResultSetHandlerMain}) can record
+     * the current spreadsheet selection as a bulk-edit scope. Without this, those paths bypass
+     * {@link SpreadsheetValueController#updateSelectionValue} and the Navicat auto-commit gate
+     * fires the moment the cursor moves into the just-edited row(s).
+     */
+    public void snapshotBulkEditScopeFromCurrentSelection() {
+        if (spreadsheet != null) {
+            snapshotBulkEditScope(spreadsheet.getSelection());
+        }
+    }
+
+    /**
      * Called from {@link SpreadsheetValueController#updateSelectionValue} right before applying
      * a bulk edit. Records whether the selection spans entire column(s) (block manual save) or a
-     * bounded range (defer commit until cursor leaves the range). Single-cell selections clear
-     * any prior snapshot so the previous gating doesn't leak into normal single-cell editing.
+     * bounded range (defer commit until cursor leaves the range). Single-cell selections are a
+     * no-op — they must NOT wipe a prior bulk-edit scope (the scope is released only by manual
+     * save / reject, or by the cursor leaving every row in the scope).
      */
     private void snapshotBulkEditScope(@NotNull Collection<GridPos> selection) {
         if (selection.size() <= 1) {
-            pendingFullColumnEdit = false;
-            pendingRangeEdit = Set.of();
-            pendingRangeEditRows = Set.of();
+            // Inline Enter via BaseValueEditor.saveValue always routes through
+            // updateSelectionValue regardless of selection size. If we cleared the scope here,
+            // a user single-cell-editing one of several just-DEL'd cells would silently
+            // auto-commit on the next click into a different row of the same batch.
             return;
         }
         int rowCount = spreadsheet.getItemCount();

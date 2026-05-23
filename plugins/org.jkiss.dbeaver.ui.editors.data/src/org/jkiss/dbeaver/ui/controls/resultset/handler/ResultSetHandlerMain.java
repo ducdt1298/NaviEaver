@@ -624,6 +624,14 @@ public class ResultSetHandlerMain extends AbstractHandler implements IElementUpd
         @NotNull IResultSetSelection selection,
         @NotNull String actionId
     ) {
+        // Navicat parity: a multi-cell DEL bypasses SpreadsheetValueController.updateSelectionValue
+        // (which is where bulk-edit scope is normally captured), so capture it here. Without this
+        // the very next click on a cell in the just-cleared row(s) fires applyChangesSilent() and
+        // persists the NULL-out before the user has a chance to review or Ctrl+Z. Guard on size > 1
+        // so a single-cell DEL doesn't clear a prior bulk scope (matches inline single-cell edit).
+        if (selection.size() > 1 && rsv.getActivePresentation() instanceof SpreadsheetPresentation sp) {
+            sp.snapshotBulkEditScopeFromCurrentSelection();
+        }
         for (Object cell : selection.toArray()) {
             DBDAttributeBinding attr = selection.getElementAttribute(cell);
             ResultSetRow row = selection.getElementRow(cell);
