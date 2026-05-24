@@ -50,7 +50,7 @@ public class AboutBoxDialog extends InformationDialog
     public static final String PRODUCT_PROP_SUB_TITLE = "subTitle"; //$NON-NLS-1$
     public static final String PRODUCT_PROP_COPYRIGHT = "copyright"; //$NON-NLS-1$
 
-    private final Font NAME_FONT,TITLE_FONT;
+    private final Font NAME_FONT, TITLE_FONT, LEGAL_FONT;
     private static final Log log = Log.getLog(AboutBoxDialog.class);
 
     private Image splashImage;
@@ -66,6 +66,10 @@ public class AboutBoxDialog extends InformationDialog
         data[0].height += 4;
         data[0].setStyle(data[0].getStyle() | SWT.BOLD);
         NAME_FONT = new Font(shell.getDisplay(), data);
+
+        final FontData[] legalData = JFaceResources.getDialogFont().getFontData();
+        legalData[0].height = Math.max(7, legalData[0].height - 1);
+        LEGAL_FONT = new Font(shell.getDisplay(), legalData);
     }
 
     @Override
@@ -77,6 +81,7 @@ public class AboutBoxDialog extends InformationDialog
     public boolean close() {
         NAME_FONT.dispose();
         TITLE_FONT.dispose();
+        LEGAL_FONT.dispose();
 
         if (splashImage != null) {
             UIUtils.dispose(splashImage);
@@ -190,6 +195,13 @@ public class AboutBoxDialog extends InformationDialog
         gd.horizontalAlignment = GridData.CENTER;
         releaseTimeLabel.setLayoutData(gd);
 
+        Label separator = new Label(group, SWT.SEPARATOR | SWT.HORIZONTAL);
+        gd = new GridData(GridData.FILL_HORIZONTAL);
+        gd.verticalIndent = 8;
+        separator.setLayoutData(gd);
+
+        Color legalForeground = parent.getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY);
+
         // Copyright split into centered lines on " — ".
         // Keeps plugin.xml's copyright as a single line (used for Windows .exe metadata)
         // while presenting it as a more readable multi-line block here.
@@ -197,17 +209,26 @@ public class AboutBoxDialog extends InformationDialog
         if (copyrightText == null) {
             copyrightText = "";
         }
+        boolean firstLine = true;
         for (String line : copyrightText.split(" — ")) {
             Label authorLabel = new Label(group, SWT.NONE);
             authorLabel.setBackground(background);
+            authorLabel.setForeground(legalForeground);
+            authorLabel.setFont(LEGAL_FONT);
             authorLabel.setText(line.trim());
             gd = new GridData(GridData.FILL_HORIZONTAL);
             gd.horizontalAlignment = GridData.CENTER;
+            if (firstLine) {
+                gd.verticalIndent = 6;
+                firstLine = false;
+            }
             authorLabel.setLayoutData(gd);
         }
 
         Label licenseLabel = new Label(group, SWT.NONE);
         licenseLabel.setBackground(background);
+        licenseLabel.setForeground(legalForeground);
+        licenseLabel.setFont(LEGAL_FONT);
         licenseLabel.setText("Licensed under the Apache License, Version 2.0");
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
