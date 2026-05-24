@@ -500,7 +500,7 @@
                         </and>
                     </visibleWhen>
                 </command>
-                <separator name="connection-tools" visible="true"/>
+                <separator name="connection-tools" visible="false"/>
                 <command commandId="org.jkiss.dbeaver.core.connection.synchronize">
                     <visibleWhen>
                         <and>
@@ -509,7 +509,7 @@
                         </and>
                     </visibleWhen>
                 </command>
-                <separator name="sql_tools" visible="true"/>
+                <separator name="sql_tools" visible="false"/>
                 <separator name="additions" visible="false"/>
             </toolbar>
 <!--

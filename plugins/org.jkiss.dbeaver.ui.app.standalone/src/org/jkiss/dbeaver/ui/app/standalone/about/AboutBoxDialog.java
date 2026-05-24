@@ -176,17 +176,12 @@ public class AboutBoxDialog extends InformationDialog
         Text versionLabel = new Text(group, SWT.NONE);
         versionLabel.setEditable(false);
         versionLabel.setBackground(background);
-        versionLabel.setText(CoreMessages.dialog_about_label_version + "0.0.1");
+        versionLabel.setText(
+            CoreMessages.dialog_about_label_version + "0.0.1"
+            + "  ·  Engine: DBeaver " + GeneralUtils.getPlainVersion());
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
         versionLabel.setLayoutData(gd);
-
-        Label engineVersionLabel = new Label(group, SWT.NONE);
-        engineVersionLabel.setBackground(background);
-        engineVersionLabel.setText("Engine: DBeaver " + GeneralUtils.getPlainVersion());
-        gd = new GridData(GridData.FILL_HORIZONTAL);
-        gd.horizontalAlignment = GridData.CENTER;
-        engineVersionLabel.setLayoutData(gd);
 
         Label releaseTimeLabel = new Label(group, SWT.NONE);
         releaseTimeLabel.setBackground(background);
@@ -195,12 +190,28 @@ public class AboutBoxDialog extends InformationDialog
         gd.horizontalAlignment = GridData.CENTER;
         releaseTimeLabel.setLayoutData(gd);
 
-        Label authorLabel = new Label(group, SWT.NONE);
-        authorLabel.setBackground(background);
-        authorLabel.setText(product.getProperty(PRODUCT_PROP_COPYRIGHT));
+        // Copyright split into centered lines on " — ".
+        // Keeps plugin.xml's copyright as a single line (used for Windows .exe metadata)
+        // while presenting it as a more readable multi-line block here.
+        String copyrightText = product.getProperty(PRODUCT_PROP_COPYRIGHT);
+        if (copyrightText == null) {
+            copyrightText = "";
+        }
+        for (String line : copyrightText.split(" — ")) {
+            Label authorLabel = new Label(group, SWT.NONE);
+            authorLabel.setBackground(background);
+            authorLabel.setText(line.trim());
+            gd = new GridData(GridData.FILL_HORIZONTAL);
+            gd.horizontalAlignment = GridData.CENTER;
+            authorLabel.setLayoutData(gd);
+        }
+
+        Label licenseLabel = new Label(group, SWT.NONE);
+        licenseLabel.setBackground(background);
+        licenseLabel.setText("Licensed under the Apache License, Version 2.0");
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
-        authorLabel.setLayoutData(gd);
+        licenseLabel.setLayoutData(gd);
 
         String infoDetails = DBWorkbench.getPlatform().getApplication().getInfoDetails();
         if (!CommonUtils.isEmpty(infoDetails)) {
