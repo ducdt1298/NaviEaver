@@ -1109,16 +1109,12 @@ public class SQLEditor extends SQLEditorBase implements
         UIUtils.setHelp(resultsSash, IHelpContextIds.CTX_SQL_EDITOR);
 
         Composite editorContainer;
-        sqlEditorPanel = UIUtils.createPlaceholder(resultsSash, 3, 0);
+        sqlEditorPanel = UIUtils.createPlaceholder(resultsSash, 2, 0);
         CSSUtils.markConnectionTypeColor(sqlEditorPanel);
 
-        // Navicat-style: row 0 spans all 3 columns and hosts the connection/catalog/schema
+        // Navicat-style: row 0 spans both columns and hosts the connection/catalog/schema
         // dropdowns plus the execute commands relocated from the old left vertical bar.
         createTopToolbar(sqlEditorPanel);
-
-        // Create left vertical toolbar (now only the bottom toggle cluster — execute commands
-        // live in the top toolbar above)
-        createControlsBar(sqlEditorPanel);
 
         sqlExtraPanelSash = new SashForm(sqlEditorPanel, SWT.HORIZONTAL);
         GridData gd = new GridData(GridData.FILL_BOTH);
@@ -1345,7 +1341,7 @@ public class SQLEditor extends SQLEditorBase implements
         toolbarLayout.verticalSpacing = 0;
         topToolbar.setLayout(toolbarLayout);
         GridData topGd = new GridData(SWT.FILL, SWT.TOP, true, false);
-        topGd.horizontalSpan = 3;
+        topGd.horizontalSpan = 2;
         topToolbar.setLayoutData(topGd);
         CSSUtils.markConnectionTypeColor(topToolbar);
 
@@ -2334,14 +2330,16 @@ public class SQLEditor extends SQLEditorBase implements
                 }
             }
         }
-        for (IContributionItem contributionItem : bottomBarMan.getItems()) {
-            if (contributionItem instanceof ActionContributionItem) {
-                IAction action = ((ActionContributionItem) contributionItem).getAction();
-                if (action instanceof PresentationPanelToggleAction
-                    && ((PresentationPanelToggleAction) action).panel.getId().equals(panelID)
-                ) {
-                    action.run();
-                    return extraPresentationManager.activePresentationPanel;
+        if (bottomBarMan != null) {
+            for (IContributionItem contributionItem : bottomBarMan.getItems()) {
+                if (contributionItem instanceof ActionContributionItem) {
+                    IAction action = ((ActionContributionItem) contributionItem).getAction();
+                    if (action instanceof PresentationPanelToggleAction
+                        && ((PresentationPanelToggleAction) action).panel.getId().equals(panelID)
+                    ) {
+                        action.run();
+                        return extraPresentationManager.activePresentationPanel;
+                    }
                 }
             }
         }
@@ -2445,9 +2443,11 @@ public class SQLEditor extends SQLEditorBase implements
 
             if (sideBarChanged) {
                 topBarMan.update(true);
-                bottomBarMan.update(true);
                 topBarMan.getControl().getParent().layout(true);
-                bottomBarMan.getControl().getParent().layout(true);
+                if (bottomBarMan != null) {
+                    bottomBarMan.update(true);
+                    bottomBarMan.getControl().getParent().layout(true);
+                }
             }
 
             presentationStack.layout(true, true);

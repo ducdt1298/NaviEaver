@@ -1232,6 +1232,15 @@
                     </and>
                 </visibleWhen>
             </command>
+            <command commandId="org.jkiss.dbeaver.ui.editors.text.content.format"
+                     id="org.jkiss.dbeaver.ui.editors.sql.beautify"
+                     label="SQL Beautify"
+                     icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/sql/sql_beautify.svg"
+                     mode="FORCE_TEXT">
+                <visibleWhen>
+                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.top,org.jkiss.dbeaver.ui.editors.sql.beautify"/>
+                </visibleWhen>
+            </command>
             <command commandId="org.jkiss.dbeaver.ui.editors.sql.run.scriptNew">
                 <visibleWhen>
                     <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.top,org.jkiss.dbeaver.ui.editors.sql.run.scriptNew"/>
@@ -1245,11 +1254,6 @@
             <command commandId="org.jkiss.dbeaver.ui.editors.sql.multipleResultsPerTab" style="toggle">
                 <visibleWhen>
                     <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.top,org.jkiss.dbeaver.ui.editors.sql.multipleResultsPerTab"/>
-                </visibleWhen>
-            </command>
-            <command commandId="org.jkiss.dbeaver.ui.editors.sql.run.explain">
-                <visibleWhen>
-                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.top,org.jkiss.dbeaver.ui.editors.sql.run.explain"/>
                 </visibleWhen>
             </command>
             <command commandId="org.jkiss.dbeaver.ui.editors.sql.load.plan">
@@ -1273,38 +1277,6 @@
                      icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/sql/sql_exec_new_tab.svg"/>
         </menuContribution>
 
-        <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.ui.editors.sql.toolbar.side.bottom" >
-            <dynamic class="org.jkiss.dbeaver.ui.controls.ToolbarSeparatorContribution$Horizontal" id="sqlEditor.side.bottom.separator">
-                <visibleWhen checkEnabled="false">
-                    <or>
-                        <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.output"/>
-                        <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.log"/>
-                        <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.variables"/>
-                        <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.outline"/>
-                    </or>
-                </visibleWhen>
-            </dynamic>
-            <command commandId="org.jkiss.dbeaver.ui.editors.sql.show.output" style="toggle">
-                <visibleWhen>
-                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.output"/>
-                </visibleWhen>
-            </command>
-            <command commandId="org.jkiss.dbeaver.ui.editors.sql.show.log" style="toggle">
-                <visibleWhen>
-                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.log"/>
-                </visibleWhen>
-            </command>
-            <command commandId="org.jkiss.dbeaver.ui.editors.sql.show.variables" style="toggle">
-                <visibleWhen>
-                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.variables"/>
-                </visibleWhen>
-            </command>
-            <command commandId="org.jkiss.dbeaver.ui.editors.sql.show.outline" style="toggle">
-                <visibleWhen>
-                    <test property="org.jkiss.dbeaver.ui.toolbar.configuration.visible" args="sqlEditor.side.bottom,org.jkiss.dbeaver.ui.editors.sql.show.outline"/>
-                </visibleWhen>
-            </command>
-        </menuContribution>
     </extension>
 
     <extension point="org.eclipse.ui.themes">
@@ -1610,18 +1582,12 @@
     <extension point="org.jkiss.dbeaver.toolBarConfiguration">
         <toolBar key="sqlEditor.side.top" name="%org.jkiss.dbeaver.toolBarConfiguration.sqlEditor.side.top">
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.run.menu" defaultVisibility="true"/>
+            <item commandId="org.jkiss.dbeaver.ui.editors.sql.beautify" defaultVisibility="true"/>
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.run.scriptNew" defaultVisibility="false"/>
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.multipleResultsPerTab" defaultVisibility="false"/>
-            <item commandId="org.jkiss.dbeaver.ui.editors.sql.run.explain" defaultVisibility="true"/>
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.load.plan" defaultVisibility="false"/>
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.export.data" defaultVisibility="false"/>
             <item commandId="org.jkiss.dbeaver.ui.editors.sql.cancel.query" defaultVisibility="false"/>
-        </toolBar>
-        <toolBar key="sqlEditor.side.bottom" name="%org.jkiss.dbeaver.toolBarConfiguration.sqlEditor.side.bottom">
-            <item commandId="org.jkiss.dbeaver.ui.editors.sql.show.output" defaultVisibility="true"/>
-            <item commandId="org.jkiss.dbeaver.ui.editors.sql.show.log" defaultVisibility="true"/>
-            <item commandId="org.jkiss.dbeaver.ui.editors.sql.show.variables" defaultVisibility="true"/>
-            <item commandId="org.jkiss.dbeaver.ui.editors.sql.show.outline" defaultVisibility="true"/>
         </toolBar>
     </extension>
 

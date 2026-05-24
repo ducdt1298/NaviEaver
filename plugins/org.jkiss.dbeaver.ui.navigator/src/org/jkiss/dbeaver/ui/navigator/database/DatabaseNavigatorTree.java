@@ -90,7 +90,7 @@ public class DatabaseNavigatorTree extends Composite implements INavigatorListen
     private INavigatorItemRenderer itemRenderer;
 
     private boolean filterShowConnected = false;
-    private DatabaseNavigatorTreeFilterObjectType filterObjectType = DatabaseNavigatorTreeFilterObjectType.connection;
+    private DatabaseNavigatorTreeFilterObjectType filterObjectType = DatabaseNavigatorTreeFilterObjectType.table;
     private volatile ProgressPainter treeLoadingListener;
 
     // It is static to share loading nodes between all tree controls

@@ -1234,9 +1234,11 @@ public class ResultSetViewer extends Viewer
         PresentationSettings settings = this.presentationSettings.get(activePresentationDescriptor);
         if (settings == null) {
             settings = new PresentationSettings();
-            // By default panels are visible for column presentations
-            settings.panelsVisible = activePresentationDescriptor != null &&
-                (activePresentationDescriptor.getPresentationType() == IResultSetPresentation.PresentationType.COLUMNS);
+            // NaviEaver: keep the right-side panel container closed by default on a
+            // fresh workspace. The user can open it via the "Panels" toggle; the
+            // choice is then persisted via savePresentationSettings() and respected
+            // on subsequent loads.
+            settings.panelsVisible = false;
             this.presentationSettings.put(activePresentationDescriptor, settings);
         }
         return settings;
@@ -1413,15 +1415,6 @@ public class ResultSetViewer extends Viewer
             }
             for (String panelId : new ArrayList<>(settings.enabledPanelIds)) {
                 if (CommonUtils.isEmpty(panelId)) continue;
-                // NaviEaver: never auto-open the Value panel on result-set load. It's left
-                // in enabledPanelIds so the user can still toggle it via the panel switcher,
-                // but the implicit "open on every restart" behaviour is suppressed.
-                if ("value-view".equals(panelId)) continue;
-                // NaviEaver: same treatment for the Calc (column-aggregate) panel —
-                // it gets persisted into enabledPanelIds the first time the user clicks
-                // its tab and then auto-opens on every subsequent table. Switcher tab
-                // stays so a manual click still works.
-                if ("column-aggregate".equals(panelId)) continue;
                 if (!activatePanel(panelId, panelId.equals(settings.activePanelId), false)) {
                     settings.enabledPanelIds.remove(panelId);
                 }

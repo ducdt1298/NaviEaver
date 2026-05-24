@@ -27,6 +27,8 @@ import org.jkiss.code.NotNull;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.ModelPreferences;
+import org.jkiss.dbeaver.model.preferences.DBPPreferenceStore;
+import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.model.navigator.DBNDataSource;
 import org.jkiss.dbeaver.model.navigator.DBNNode;
@@ -49,6 +51,13 @@ public class NavigatorStatePersister {
 
     private static final String PROP_FILTER_TYPE = "filterType";
     private static final String PROP_FILTER_TEXT = "filterText";
+
+    // NaviEaver: one-time migration flag — on first launch after the navigator's
+    // default filter mode changed from `connection` to `table`, force-override any
+    // stale `connection` value persisted in existing workspaces so the user lands
+    // on the Navicat-style object-filter mode by default.
+    private static final String NAVIEAVER_FILTER_DEFAULT_MIGRATED =
+        "navieaver.navigator.filterDefaultMigrated";
 
     private NavigatorStatePersister() {
         // avoid instantiation of utility class
@@ -121,11 +130,16 @@ public class NavigatorStatePersister {
 
     public static void restoreFilterState(@NotNull DatabaseNavigatorTree tree, @NotNull IMemento memento) {
         UIUtils.syncExec(() -> {
-            final DatabaseNavigatorTreeFilterObjectType type = CommonUtils.valueOf(
+            DatabaseNavigatorTreeFilterObjectType type = CommonUtils.valueOf(
                 DatabaseNavigatorTreeFilterObjectType.class,
                 memento.getString(PROP_FILTER_TYPE),
-                DatabaseNavigatorTreeFilterObjectType.connection
+                DatabaseNavigatorTreeFilterObjectType.table
             );
+            final DBPPreferenceStore prefs = DBWorkbench.getPlatform().getPreferenceStore();
+            if (!prefs.getBoolean(NAVIEAVER_FILTER_DEFAULT_MIGRATED)) {
+                type = DatabaseNavigatorTreeFilterObjectType.table;
+                prefs.setValue(NAVIEAVER_FILTER_DEFAULT_MIGRATED, true);
+            }
             if (type != null && tree.getFilterObjectType() != type) {
                 tree.setFilterObjectType(type);
                 tree.getViewer().getControl().setRedraw(false);
