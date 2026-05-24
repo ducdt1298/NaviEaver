@@ -238,11 +238,14 @@ public class SpreadsheetPresentation extends AbstractPresentation
             }
         });
         spreadsheet.addTraverseListener(e -> {
-            if (e.detail == SWT.TRAVERSE_TAB_NEXT) {
-                if (controller.isPanelsVisible()) {
-                    controller.getVisiblePanel().setFocus();
-                    e.doit = false;
-                }
+            if (e.detail == SWT.TRAVERSE_TAB_NEXT || e.detail == SWT.TRAVERSE_TAB_PREVIOUS) {
+                // Navicat parity: Tab / Shift+Tab cycles cells within the focused row.
+                // The TAB->toggleMode keybinding was removed from plugin.xml so this
+                // TraverseListener now receives the event. Consume fully so SWT does
+                // not run default focus traversal away from the spreadsheet.
+                shiftCursorSameRowWrap(e.detail == SWT.TRAVERSE_TAB_NEXT);
+                e.doit = false;
+                e.detail = SWT.TRAVERSE_NONE;
             }
         });
 
@@ -465,6 +468,15 @@ public class SpreadsheetPresentation extends AbstractPresentation
     }
 
     private void updateGridCursor(GridCell cell) {
+        if (cell != null && cell.getRow() != null && cell.getRow().getElement() == ResultSetRow.PLACEHOLDER) {
+            // Cursor landed on the synthetic (N/A) placeholder row. Defer to async so the
+            // selection event finishes first; then convert the placeholder into a real new
+            // row and open the inline editor. openValueEditor already gates on editability,
+            // so non-insertable result sets just get a status message and the placeholder stays.
+            UIUtils.asyncExec(() -> openValueEditor(true));
+            return;
+        }
+
         boolean changed;
         IGridColumn newCol;
         IGridRow newRow;
@@ -609,6 +621,31 @@ public class SpreadsheetPresentation extends AbstractPresentation
         pendingFullColumnEdit = false;
         pendingRangeEdit = Set.of();
         pendingRangeEditRows = Set.of();
+    }
+
+    /**
+     * Navicat-style same-row Tab navigation. Moves the focused cell to the next /
+     * previous column, wrapping within the same row at the edges. Does not change
+     * rows, does not open the inline editor. Shared by the spreadsheet TraverseListener
+     * (cursor-only navigation when no editor is open) and {@link SpreadsheetValueController#nextInlineEditor}
+     * (after BaseValueEditor commits + closes the inline editor).
+     */
+    private boolean shiftCursorSameRowWrap(boolean forward) {
+        final int colCount = spreadsheet.getColumnCount();
+        if (colCount <= 1) {
+            return false;
+        }
+        final GridPos curPos = spreadsheet.getCursorPosition();
+        if (curPos == null || curPos.col < 0) {
+            return false;
+        }
+        int colOffset = forward ? 1 : -1;
+        if (forward && curPos.col + colOffset >= colCount) {
+            colOffset = -curPos.col;
+        } else if (!forward && curPos.col + colOffset < 0) {
+            colOffset = (colCount - 1) - curPos.col;
+        }
+        return spreadsheet.shiftCursor(colOffset, 0, false);
     }
 
     private void revertCursor(@NotNull ResultSetRow targetRow, @Nullable DBDAttributeBinding targetAttribute) {
@@ -1210,7 +1247,12 @@ public class SpreadsheetPresentation extends AbstractPresentation
         } else {
             attr = getAttributeFromGrid(colObject, rowObject);
         }
-        final ResultSetRow row = rowObject == null ? getFocusRow() : getResultRowFromGrid(colObject, rowObject);
+        ResultSetRow row = rowObject == null ? getFocusRow() : getResultRowFromGrid(colObject, rowObject);
+        if (row == ResultSetRow.PLACEHOLDER) {
+            // Treat the synthetic (N/A) row as "no row selected" for context-menu purposes —
+            // row-scoped actions (delete, copy values, etc.) don't apply to it.
+            row = null;
+        }
         IResultSetController.ContextMenuLocation menuLocation = columnHeaderMenu ?
             IResultSetController.ContextMenuLocation.COLUMN_HEADER :
                 rowHeaderMenu ? IResultSetController.ContextMenuLocation.ROW_HEADER :
@@ -1392,6 +1434,15 @@ public class SpreadsheetPresentation extends AbstractPresentation
             return null;
         }
 
+        if (row == ResultSetRow.PLACEHOLDER) {
+            // Convert the synthetic (N/A) placeholder into a real STATE_ADDED row,
+            // then re-enter to open the inline editor on the focused cell.
+            if (!convertPlaceholderToNewRow()) {
+                return null;
+            }
+            return openValueEditor(inline);
+        }
+
         ResultSetCellLocation cellLocation = makeResultSetCellLocation(attr, row, focusRow);
         Object cellValue = getController().getModel().getCellValue(cellLocation);
         if (cellValue instanceof DBDValueSurrogate) {
@@ -1551,13 +1602,35 @@ public class SpreadsheetPresentation extends AbstractPresentation
         return null;
     }
 
+    /**
+     * Replace the (N/A) placeholder line with a real STATE_ADDED row, ready for inline editing.
+     * Returns false when the result set is read-only / not insertable; in that case a status
+     * message is shown and the placeholder is left in place.
+     */
+    private boolean convertPlaceholderToNewRow() {
+        String roStatus = controller.getReadOnlyStatus();
+        if (roStatus != null || controller.isAllAttributesReadOnly() || !controller.getModel().isSingleSource()) {
+            controller.setStatus(
+                roStatus != null ? roStatus : "Cannot insert into this result set",
+                DBPMessageType.ERROR);
+            return false;
+        }
+        try {
+            controller.addNewRow(RowPlacement.AT_END, false, true);
+        } catch (IllegalStateException e) {
+            controller.setStatus(e.getMessage(), DBPMessageType.ERROR);
+            return false;
+        }
+        return true;
+    }
+
     ///////////////////////////////////////////////
     // Links
 
     public void navigateLink(@NotNull GridCell cell, int x, int y, int state) {
         final DBDAttributeBinding attr = getAttributeFromGrid(cell.col, cell.row);
         final ResultSetRow row = getResultRowFromGrid(cell.col, cell.row);
-        if (attr == null || row == null) {
+        if (attr == null || row == null || row == ResultSetRow.PLACEHOLDER) {
             return;
         }
 
@@ -2193,7 +2266,11 @@ public class SpreadsheetPresentation extends AbstractPresentation
             } else {
                 // rows
                 if (!recordMode) {
-                    return model.getAllRows().toArray();
+                    Object[] rows = model.getAllRows().toArray();
+                    if (rows.length == 0) {
+                        return new Object[] { ResultSetRow.PLACEHOLDER };
+                    }
+                    return rows;
                 } else {
                     DBDAttributeBinding[] columns = model.getVisibleAttributes().toArray(new DBDAttributeBinding[model.getVisibleAttributeCount()]);
                     if (columnOrder != SWT.NONE && columnOrder != SWT.DEFAULT) {
@@ -2323,6 +2400,9 @@ public class SpreadsheetPresentation extends AbstractPresentation
             final ResultSetRow row = getResultRowFromGrid(colElement, rowElement);
             final DBDAttributeBinding attr  = getAttributeFromGrid(colElement, rowElement);
 
+            if (row == ResultSetRow.PLACEHOLDER) {
+                return 0;
+            }
 
             // Get indexes for parent node
             final ResultSetCellLocation cellLocation = makeResultSetCellLocation(attr, row, rowElement);
@@ -2556,6 +2636,17 @@ public class SpreadsheetPresentation extends AbstractPresentation
             ResultSetRow row = getResultRowFromGrid(colElement, rowElement);
 
             CellInformation info = new CellInformation();
+
+            if (row == ResultSetRow.PLACEHOLDER) {
+                info.value = null;
+                info.text = "(N/A)";
+                info.state = STATE_NONE;
+                info.align = ALIGN_LEFT;
+                info.background = null;
+                info.foreground = ResultSetThemeSettings.instance.foregroundNull;
+                return info;
+            }
+
             Object cellValue = row == null || attr == null ? null : getCellValue(colElement, rowElement, false);
 
             info.value = cellValue;
@@ -2677,7 +2768,7 @@ public class SpreadsheetPresentation extends AbstractPresentation
 
             DBDAttributeBinding attr = getAttributeFromGrid(gridColumn, gridRow);
             ResultSetRow row = getResultRowFromGrid(gridColumn, gridRow);
-            if (attr == null || row == null) {
+            if (attr == null || row == null || row == ResultSetRow.PLACEHOLDER) {
                 return null;
             }
 
@@ -2691,6 +2782,9 @@ public class SpreadsheetPresentation extends AbstractPresentation
             final ResultSetRow row = getResultRowFromGrid(gridColumn, gridRow);
             if (attr == null || row == null) {
                 return null;
+            }
+            if (row == ResultSetRow.PLACEHOLDER) {
+                return "(N/A)";
             }
 
             if (DBUtils.isNullValue(value) && row.getState() == ResultSetRow.STATE_ADDED) {
@@ -3569,19 +3663,11 @@ public class SpreadsheetPresentation extends AbstractPresentation
         @Override
         public void nextInlineEditor(boolean next) {
             spreadsheet.cancelInlineEditor();
-            int colOffset = next ? 1 : -1;
-            final int colCount = spreadsheet.getColumnCount();
-            final GridPos curPosition = spreadsheet.getCursorPosition();
-            // Navicat parity: Tab / Shift+Tab cycles between cells of the SAME row. At the right
-            // edge it wraps to the first column of the same row; at the left edge it wraps to the
-            // last column. It does not jump to the next/previous row.
-            if (colOffset > 0 && curPosition.col + colOffset >= colCount) {
-                colOffset = -curPosition.col;
-            } else if (colOffset < 0 && curPosition.col + colOffset < 0) {
-                colOffset = (colCount - 1) - curPosition.col;
-            }
-            spreadsheet.shiftCursor(colOffset, 0, false);
-            openValueEditor(true);
+            // Excel / Navicat parity: BaseValueEditor's TRAVERSE_TAB handler already
+            // called saveValue() before invoking us, so the typed value is committed.
+            // Just move the cursor (same-row wrap) — do NOT re-open the inline editor
+            // on the destination cell. User presses Enter / F2 to start editing again.
+            shiftCursorSameRowWrap(next);
         }
 
         @Override

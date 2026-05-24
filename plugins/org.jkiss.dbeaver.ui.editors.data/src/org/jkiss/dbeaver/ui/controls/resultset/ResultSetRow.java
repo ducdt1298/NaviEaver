@@ -36,6 +36,10 @@ public class ResultSetRow implements DBDValueRow {
     public static final byte STATE_ADDED = 2;
     public static final byte STATE_REMOVED = 3;
 
+    // Navicat-style synthetic row rendered when the result set has zero visible rows.
+    // Compare with == . Never added to ResultSetModel.curRows.
+    public static final ResultSetRow PLACEHOLDER = new ResultSetRow(-1, new Object[0]);
+
     private final Map<DBDAttributeBinding, Object> changes = new HashMap<>();
 
     public static class ColorInfo {
