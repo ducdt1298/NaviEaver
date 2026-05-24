@@ -19,6 +19,7 @@ package org.jkiss.dbeaver.ui.app.standalone;
 
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.preferences.ConfigurationScope;
+import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.equinox.app.IApplication;
 import org.eclipse.equinox.app.IApplicationContext;
 import org.eclipse.jface.window.Window;
@@ -510,14 +511,48 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
             // This doesn't initialize display - just sets default title
             Display.setAppName(GeneralUtils.getProductName());
 
+            // NaviEaver: force the Eclipse "Light" theme (e4_default) on first launch.
+            // - On Windows dark mode + empty workspace, Eclipse would otherwise auto-switch
+            //   to e4_dark. Seeding an explicit instance-scope value blocks that.
+            // - One-time migration: an earlier build seeded "e4_classic" (the Eclipse 3.x
+            //   gray look). If we still see that value AND the migration sentinel is
+            //   unset, upgrade to e4_default. A user who explicitly picks Classic AFTER
+            //   migration is respected because the sentinel is already set.
+            try {
+                org.osgi.service.prefs.Preferences node =
+                    InstanceScope.INSTANCE.getNode("org.eclipse.e4.ui.css.swt.theme");
+                String themeid = node.get("themeid", null);
+                String migrated = node.get("navieaver.lightThemeSeeded", null);
+                if (themeid == null) {
+                    node.put("themeid", "org.eclipse.e4.ui.css.theme.e4_default");
+                    node.put("navieaver.lightThemeSeeded", "true");
+                    node.flush();
+                } else if (migrated == null
+                    && "org.eclipse.e4.ui.css.theme.e4_classic".equals(themeid)) {
+                    node.put("themeid", "org.eclipse.e4.ui.css.theme.e4_default");
+                    node.put("navieaver.lightThemeSeeded", "true");
+                    node.flush();
+                }
+            } catch (Exception e) {
+                log.debug("Could not seed themeid preference", e);
+            }
+
             display = Display.getCurrent();
             if (display == null) {
                 display = PlatformUI.createDisplay();
             }
 
+            // NaviEaver: ask SWT to use light Win32 theme (titlebar / dropdown chrome).
+            // Best-effort: data key is internal to SWT and may be a no-op on older builds.
+            try {
+                display.setData("org.eclipse.swt.internal.win32.applicationTheme", "light");
+            } catch (Exception e) {
+                log.debug("Could not set SWT applicationTheme=light", e);
+            }
+
             // Check for resource leaks
             Resource.setNonDisposeHandler(originStack -> log.warn("SWT resource leak detected", originStack));
-            
+
             addIdleListeners();
         }
         return display;

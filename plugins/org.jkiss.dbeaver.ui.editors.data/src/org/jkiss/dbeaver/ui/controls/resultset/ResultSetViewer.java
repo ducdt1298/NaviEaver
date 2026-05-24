@@ -1417,6 +1417,11 @@ public class ResultSetViewer extends Viewer
                 // in enabledPanelIds so the user can still toggle it via the panel switcher,
                 // but the implicit "open on every restart" behaviour is suppressed.
                 if ("value-view".equals(panelId)) continue;
+                // NaviEaver: same treatment for the Calc (column-aggregate) panel —
+                // it gets persisted into enabledPanelIds the first time the user clicks
+                // its tab and then auto-opens on every subsequent table. Switcher tab
+                // stays so a manual click still works.
+                if ("column-aggregate".equals(panelId)) continue;
                 if (!activatePanel(panelId, panelId.equals(settings.activePanelId), false)) {
                     settings.enabledPanelIds.remove(panelId);
                 }

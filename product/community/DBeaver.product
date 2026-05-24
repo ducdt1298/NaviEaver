@@ -42,7 +42,8 @@
             --add-opens=java.desktop/java.awt.peer=ALL-UNNAMED
             --add-opens=java.sql/java.sql=ALL-UNNAMED
             -Xms64m
-            -Xmx1024m</vmArgs>
+            -Xmx1024m
+            -Dorg.eclipse.swt.internal.win32.useDarkModeExplorerTheme=false</vmArgs>
         <vmArgsMac>-XstartOnFirstThread -Dorg.eclipse.swt.internal.cocoa.useNativeItemHeight=false</vmArgsMac>
     </launcherArgs>
 
