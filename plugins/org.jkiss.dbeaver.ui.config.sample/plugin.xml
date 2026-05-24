@@ -2,9 +2,7 @@
 <?eclipse version="3.2"?>
 <plugin>
 
-    <extension point="org.jkiss.dbeaver.workbenchHandler">
-        <workbenchWindowInitializer class="org.jkiss.dbeaver.ui.config.sample.WorkbenchInitializerCreateSampleDatabase" order="3"/>
-    </extension>
+    <!-- NaviEaver: auto-prompt on first launch removed. The manual "Help > Create Sample Database" menu still works. -->
 
     <extension point="org.eclipse.ui.commands">
         <command id="org.jkiss.dbeaver.ext.sample.database.commands.create" name="%commands.create.name" description="%commands.create.description"/>
