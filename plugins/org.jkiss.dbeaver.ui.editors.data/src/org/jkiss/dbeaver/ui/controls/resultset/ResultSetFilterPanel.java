@@ -37,6 +37,8 @@ import org.jkiss.dbeaver.model.DBUtils;
 import org.jkiss.dbeaver.model.data.DBDAttributeBinding;
 import org.jkiss.dbeaver.model.data.DBDAttributeConstraint;
 import org.jkiss.dbeaver.model.data.DBDDataFilter;
+import org.jkiss.dbeaver.model.sql.SQLQueryContainer;
+import org.jkiss.dbeaver.model.sql.SQLScriptElement;
 import org.jkiss.dbeaver.model.sql.format.SQLFormatUtils;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
 import org.jkiss.dbeaver.ui.DBeaverIcons;
@@ -1052,14 +1054,16 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     @NotNull
     private String buildFullPreviewSQL() {
         String where = FilterWhereClauseBuilder.buildWhereClause(conditionRows, viewer.getDataSource());
-        DBSDataContainer container = viewer.getDataContainer();
         DBPDataSource ds = viewer.getDataSource();
-        String tableName = container != null
-            ? DBUtils.getObjectFullName(container, DBPEvaluationContext.DML)
-            : "<table>";
-        StringBuilder raw = new StringBuilder("SELECT *\nFROM ").append(tableName);
+        String orderBy = buildOrderByClause(ds);
+        DBSDataContainer container = viewer.getDataContainer();
+        String fromClause = buildPreviewFromClause(container);
+        StringBuilder raw = new StringBuilder("SELECT *\nFROM ").append(fromClause);
         if (!CommonUtils.isEmpty(where)) {
             raw.append("\nWHERE ").append(where);
+        }
+        if (!CommonUtils.isEmpty(orderBy)) {
+            raw.append("\nORDER BY ").append(orderBy);
         }
         if (ds != null) {
             try {
@@ -1069,6 +1073,46 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             }
         }
         return raw.toString();
+    }
+
+    // Mirrors the dedupe + first-occurrence behavior of the actual Apply path
+    // (sortRows loop earlier in this class) so the preview reflects what would run.
+    @NotNull
+    private String buildOrderByClause(@Nullable DBPDataSource ds) {
+        java.util.Set<DBDAttributeBinding> seen = new java.util.HashSet<>();
+        StringBuilder sb = new StringBuilder();
+        for (SortRow row : sortRows) {
+            if (!row.enabled.getSelection()) continue;
+            DBDAttributeBinding attr = row.selectedAttr();
+            if (attr == null) continue;
+            if (!seen.add(attr)) continue;
+            String col = ds == null ? attr.getName() : DBUtils.getQuotedIdentifier(ds, attr.getName());
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(col);
+            if (row.descending) sb.append(" DESC");
+        }
+        return sb.toString();
+    }
+
+    // For SQL-editor-sourced result sets (SQLQueryDataContainer), getName() returns the raw query
+    // text; passing it through DBUtils.getObjectFullName() would dialect-quote the whole statement
+    // as one identifier. Mirror the engine's runtime path (StandardSQLDialectQueryGenerator
+    // .getWrappedFilterQuery — alias z_q) so the preview is valid, executable SQL.
+    @NotNull
+    private String buildPreviewFromClause(@Nullable DBSDataContainer container) {
+        if (container == null) {
+            return "<table>";
+        }
+        if (container instanceof SQLQueryContainer queryContainer) {
+            SQLScriptElement query = queryContainer.getQuery();
+            if (query != null) {
+                String queryText = query.getOriginalText();
+                if (!CommonUtils.isEmpty(queryText)) {
+                    return "(\n" + queryText + "\n) z_q";
+                }
+            }
+        }
+        return DBUtils.getObjectFullName(container, DBPEvaluationContext.DML);
     }
 
     /**
