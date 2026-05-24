@@ -19,7 +19,7 @@
     <extension point="org.eclipse.core.runtime.products" id="product">
         <product application="org.jkiss.dbeaver.ui.app.standalone.standalone" description="%productSubTitle" name="NaviEaver">
             <property name="aboutText" value="%aboutText"/>
-            <property name="copyright" value="© 2026 NaviEaver Build by ducdt1298 — Powered by DBeaver. Engine © DBeaver Corp."/>
+            <property name="copyright" value="© 2026 NaviEaver Customized by ducdt1298 — Powered by DBeaver. Engine © DBeaver Corp."/>
             <property name="subTitle" value="%productSubTitle"/>
             <property name="website" value="%productWebsite"/>
             <property name="email" value="%productEmail"/>
@@ -42,7 +42,7 @@
     <extension point="org.eclipse.core.runtime.products" id="msstore">
         <product application="org.jkiss.dbeaver.ui.app.standalone.msstore" description="%productSubTitle" name="NaviEaver CE">
             <property name="aboutText" value="%aboutText"/>
-            <property name="copyright" value="© 2026 NaviEaver Build by ducdt1298 — Powered by DBeaver. Engine © DBeaver Corp."/>
+            <property name="copyright" value="© 2026 NaviEaver Customized by ducdt1298 — Powered by DBeaver. Engine © DBeaver Corp."/>
             <property name="subTitle" value="%productSubTitle"/>
             <property name="website" value="%productWebsite"/>
             <property name="email" value="%productEmail"/>

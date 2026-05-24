@@ -8,7 +8,7 @@ DBeaver Community Edition — a multi-platform database tool built as an Eclipse
 
 ### NaviEaver fork
 
-This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver** (build by ducdt1298). The branch is `navicat-data-tab`. Key facts:
+This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver** (customized by ducdt1298). The branch is `navicat-data-tab`. Key facts:
 
 - **Display branding only.** Plugin IDs (`org.jkiss.dbeaver.*`), MANIFEST `Bundle-Vendor`, license headers, copyright lines, web/email URLs, and the "Try DBeaver PRO" promo all still say DBeaver — legal credit to upstream is intentional.
 - **Versioning.** Window title and About blurb show `NaviEaver 0.0.1 (Powered by DBeaver 26.1.0)`. The 0.0.1 string is hard-coded in [ApplicationWorkbenchWindowAdvisor.computeProductTitle()](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/ApplicationWorkbenchWindowAdvisor.java), [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties), and [DBeaverSplashHandler.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/DBeaverSplashHandler.java); the DBeaver engine version still flows from the bundle version. To bump NaviEaver alone, change those three places.
@@ -163,7 +163,7 @@ What this fork has changed vs. stock DBeaver — keep these in mind so a future 
 
 ### Splash + brand
 
-- Splash PNG is rendered by `tools/render-brand-icons.ps1` with the NaviEaver mark + "Powered by DBeaver" + "Build by ducdt1298" baked in. `DBeaverSplashHandler` paints two lines on top at runtime: `NaviEaver 0.0.1` (bold) and `DBeaver <plain version> — Build by ducdt1298` (normal).
+- Splash PNG is rendered by `tools/render-brand-icons.ps1` with the NaviEaver mark + "Powered by DBeaver" + "Customized by ducdt1298" baked in. `DBeaverSplashHandler` paints two lines on top at runtime: `NaviEaver 0.0.1` (bold) and `DBeaver <plain version> — Customized by ducdt1298` (normal).
 - About-dialog hero image is `navieaver_about.png`; About blurb is in [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties).
 
 ### Helper scripts ([tools/](tools/))

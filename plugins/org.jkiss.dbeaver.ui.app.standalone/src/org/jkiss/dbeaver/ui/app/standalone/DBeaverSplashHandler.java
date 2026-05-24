@@ -90,7 +90,7 @@ public final class DBeaverSplashHandler extends BasicSplashHandler {
             e.gc.setForeground(getForeground());
             e.gc.drawText("Version 0.0.1", versionCoord.x, versionCoord.y, true);
             e.gc.setFont(normalFont);
-            e.gc.drawText("Based on DBeaver " + GeneralUtils.getPlainVersion() + " — Build by ducdt1298",
+            e.gc.drawText("Based on DBeaver " + GeneralUtils.getPlainVersion() + " — Customized by ducdt1298",
                 versionCoord.x, versionCoord.y + versionInfoSize + 4, true);
         });
     }

@@ -350,7 +350,7 @@ function Write-Splash {
     # --- 6. Credit chip near the bottom-left, above the loading-message band.
     $chipFont = [System.Drawing.Font]::new('Segoe UI', 8.0, [System.Drawing.FontStyle]::Regular)
     $chipBrush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(180, 0x4a, 0x6b, 0x7a))
-    $chipText = [char]0x00A9 + ' NaviEaver ' + [char]0x00B7 + ' Build by ducdt1298'
+    $chipText = [char]0x00A9 + ' NaviEaver ' + [char]0x00B7 + ' Customized by ducdt1298'
     $g.DrawString($chipText, $chipFont, $chipBrush, 30.0, 244.0)
     $chipFont.Dispose(); $chipBrush.Dispose()
 
