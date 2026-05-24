@@ -21,6 +21,7 @@ import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.handlers.HandlerUtil;
@@ -31,6 +32,8 @@ import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 import org.jkiss.dbeaver.model.navigator.DBNDatabaseNode;
 import org.jkiss.dbeaver.model.navigator.DBNNode;
 import org.jkiss.dbeaver.model.struct.DBSObject;
+import org.jkiss.dbeaver.ui.editors.IDatabaseEditor;
+import org.jkiss.dbeaver.ui.editors.IDatabaseEditorInput;
 import org.jkiss.dbeaver.ui.navigator.NavigatorUtils;
 
 public abstract class AbstractDataSourceHandler extends AbstractHandler {
@@ -73,6 +76,19 @@ public abstract class AbstractDataSourceHandler extends AbstractHandler {
             DBNNode selectedNode = NavigatorUtils.getSelectedNode(navSelection);
             if (selectedNode instanceof DBNDatabaseNode) {
                 return ((DBNDatabaseNode) selectedNode).getObject();
+            }
+        }
+
+        // NaviEaver: when the active part is a database-object editor (EntityEditor, etc.),
+        // follow that object so "New SQL Editor" lands on its schema/catalog instead of the
+        // data source's shared default. getActiveObject's only caller is SQLNavigatorContext.
+        if (activePart instanceof IDatabaseEditor dbe) {
+            IEditorInput input = dbe.getEditorInput();
+            if (input instanceof IDatabaseEditorInput dbInput) {
+                DBSObject obj = dbInput.getDatabaseObject();
+                if (obj != null) {
+                    return obj;
+                }
             }
         }
 

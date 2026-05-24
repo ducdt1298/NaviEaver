@@ -835,7 +835,26 @@ public class SQLEditor extends SQLEditorBase implements
                 DBCExecutionContext newContext = instance.openIsolatedContext(monitor, title, instance.getDefaultContext(monitor, false));
                 // Set context defaults
                 String[] contextDefaultNames = null;
-                if (readDefaultsFromInstance && datasourceChanged) {
+                // NaviEaver: for a freshly created script the per-script catalog/schema
+                // resource properties carry the schema of the object the user was focused
+                // on when they hit "New SQL Editor" (see AbstractDataSourceHandler.getActiveObject
+                // + EditorUtils.getDefaultSchemaName). Honor those over the shared instance
+                // default for the new script's first open; existing scripts keep today's
+                // priority via the isNewScriptFile gate.
+                IFile newScriptFile = EditorUtils.getFileFromInput(getEditorInput());
+                boolean firstOpenOfNewScript = newScriptFile != null
+                    && SQLEditorUtils.isNewScriptFile(newScriptFile);
+                if (firstOpenOfNewScript
+                    && isRestoreActiveSchemaFromScript()
+                    && instance.getDataSource() != null) {
+                    String[] inputDefaults = EditorUtils.getInputContextDefaults(
+                        instance.getDataSource().getContainer(), getEditorInput());
+                    if (inputDefaults != null
+                        && (!CommonUtils.isEmpty(inputDefaults[0]) || !CommonUtils.isEmpty(inputDefaults[1]))) {
+                        contextDefaultNames = inputDefaults;
+                    }
+                }
+                if (contextDefaultNames == null && readDefaultsFromInstance && datasourceChanged) {
                     DBCExecutionContext defaultContext = DBUtils.getDefaultContext(instance, false);
                     if (defaultContext != null) {
                         DBCExecutionContextDefaults<?, ?> contextDefaultsDB = defaultContext.getContextDefaults();
