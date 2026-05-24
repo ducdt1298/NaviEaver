@@ -45,6 +45,16 @@ Tycho is incremental for unchanged bundles only across module-level cache; `clea
 
 Build logs land in `C:\Users\duc01\Desktop\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
 
+### Running the build so the user can watch it live
+
+The user wants a **visible PowerShell window** streaming the build (Tycho cold builds are long), not a silent background task. Pattern that works reliably:
+
+1. Write a small runner `.ps1` to `dbeaver-build-logs\run-build-<ts>.ps1` that sets `JAVA_HOME`, `cd`s into the repo, then runs `cmd /c 'tools\build.cmd 2>&1' | Tee-Object -FilePath '<log>'`. Tee gives both the live console output **and** a log file you can grep.
+2. Spawn the window with `Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ps1`. `-NoExit` keeps the window open after the build so the user can read the final state.
+3. In parallel, launch a `run_in_background` PowerShell poller that does `Get-Content $log -Tail 5` every 5 s, breaks on `BUILD SUCCESS` / `BUILD FAILURE`, and on success runs the three post-build steps (patch icon → copy JRE → kill old navieaver → launch new exe).
+
+Inline heredoc + `Start-Process powershell -Command "$here-string"` is fragile — quoting eats variables and the spawned window can silently no-op. Always write the script to a file first and use `-File`. If the log file never appears within ~10 s of spawning, the spawn failed; re-run with the file-based approach rather than retrying inline.
+
 ### Built artefact + post-build steps
 
 The launcher artefact lands at:

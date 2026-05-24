@@ -289,6 +289,11 @@
             <command commandId="org.jkiss.dbeaver.core.util.resetSettings" style="push"/>
             <command commandId="org.jkiss.dbeaver.core.util.clearHistory" style="push"/>
             <separator name="misc_end" visible="true"/>
+            <!-- NaviEaver: Window menu is hidden at runtime (ApplicationWorkbenchWindowAdvisor.pruneWorkbenchChrome),
+                 which strips its built-in Preferences entry. Re-host the workspace Preferences dialog
+                 here so the user has a reachable menu path. Command id is the standard Eclipse one
+                 (org.eclipse.ui.window.preferences) and resolves to the built-in handler. -->
+            <command commandId="org.eclipse.ui.window.preferences" style="push"/>
         </menuContribution>
 
         <!-- NaviEaver: "Try DBeaver PRO" promo and "Tip of the day" Help items removed — fork
