@@ -22,8 +22,6 @@ import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.resource.JFaceColors;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.SelectionAdapter;
-import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.*;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -33,7 +31,6 @@ import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.core.CoreMessages;
 import org.jkiss.dbeaver.model.impl.app.ApplicationRegistry;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
-import org.jkiss.dbeaver.ui.ShellUtils;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.controls.decorations.HolidayDecorations;
 import org.jkiss.dbeaver.ui.dialogs.InformationDialog;
@@ -42,7 +39,8 @@ import org.jkiss.utils.CommonUtils;
 
 import java.io.InputStream;
 import java.net.URL;
-import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.Locale;
 
 /**
  * About box
@@ -51,8 +49,6 @@ public class AboutBoxDialog extends InformationDialog
 {
     public static final String PRODUCT_PROP_SUB_TITLE = "subTitle"; //$NON-NLS-1$
     public static final String PRODUCT_PROP_COPYRIGHT = "copyright"; //$NON-NLS-1$
-    public static final String PRODUCT_PROP_WEBSITE = "website"; //$NON-NLS-1$
-    //public static final String PRODUCT_PROP_EMAIL = "email"; //$NON-NLS-1$
 
     private final Font NAME_FONT,TITLE_FONT;
     private static final Log log = Log.getLog(AboutBoxDialog.class);
@@ -180,14 +176,21 @@ public class AboutBoxDialog extends InformationDialog
         Text versionLabel = new Text(group, SWT.NONE);
         versionLabel.setEditable(false);
         versionLabel.setBackground(background);
-        versionLabel.setText(CoreMessages.dialog_about_label_version + GeneralUtils.getProductVersion());
+        versionLabel.setText(CoreMessages.dialog_about_label_version + "0.0.1");
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
         versionLabel.setLayoutData(gd);
 
+        Label engineVersionLabel = new Label(group, SWT.NONE);
+        engineVersionLabel.setBackground(background);
+        engineVersionLabel.setText("Engine: DBeaver " + GeneralUtils.getPlainVersion());
+        gd = new GridData(GridData.FILL_HORIZONTAL);
+        gd.horizontalAlignment = GridData.CENTER;
+        engineVersionLabel.setLayoutData(gd);
+
         Label releaseTimeLabel = new Label(group, SWT.NONE);
         releaseTimeLabel.setBackground(background);
-        releaseTimeLabel.setText("Release date: " + DateFormat.getDateInstance(DateFormat.LONG).format(GeneralUtils.getProductReleaseDate()));
+        releaseTimeLabel.setText("Release date: " + new SimpleDateFormat("MMMM yyyy", Locale.ENGLISH).format(GeneralUtils.getProductReleaseDate()));
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
         releaseTimeLabel.setLayoutData(gd);
@@ -198,17 +201,6 @@ public class AboutBoxDialog extends InformationDialog
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
         authorLabel.setLayoutData(gd);
-
-        Link siteLink = UIUtils.createLink(group, "   " + UIUtils.makeAnchor(product.getProperty(PRODUCT_PROP_WEBSITE)) + "   ", new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                ShellUtils.launchProgram(e.text);
-            }
-        });
-        siteLink.setBackground(background);
-        gd = new GridData();
-        gd.horizontalAlignment = GridData.CENTER;
-        siteLink.setLayoutData(gd);
 
         String infoDetails = DBWorkbench.getPlatform().getApplication().getInfoDetails();
         if (!CommonUtils.isEmpty(infoDetails)) {

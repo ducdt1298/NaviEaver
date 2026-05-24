@@ -142,9 +142,9 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
 
         // Detect default workspace location
         // Since 6.1.3 it is different for different OSes
-        // Windows: %AppData%/DBeaverData
-        // MacOS: ~/Library/DBeaverData
-        // Linux: $XDG_DATA_HOME/DBeaverData
+        // Windows: %AppData%/NaviEaverData
+        // MacOS: ~/Library/NaviEaverData
+        // Linux: $XDG_DATA_HOME/NaviEaverData
         String workingDirectory = RuntimeUtils.getWorkingDirectory(defaultWorkspaceLocation);
 
         // Workspace dir

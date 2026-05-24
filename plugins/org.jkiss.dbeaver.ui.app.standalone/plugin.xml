@@ -470,8 +470,8 @@
         <activityPatternBinding activityId="hideE4Activity" pattern="org.eclipse.equinox.p2.ui.importexport/.*"/>
         <activityPatternBinding activityId="hideE4Activity" pattern="org.eclipse.equinox.p2.ui.discovery/.*"/>
 
-        <activity id="dbeaver.app.StandaloneActivity" name="DBeaver standalone application activity"/>
-        <category id="dbeaver.app.StandaloneCategory" name="DBeaver standalone application activity category"/>
+        <activity id="dbeaver.app.StandaloneActivity" name="NaviEaver standalone application activity"/>
+        <category id="dbeaver.app.StandaloneCategory" name="NaviEaver standalone application activity category"/>
 
         <!-- put the activity in the category -->
         <categoryActivityBinding activityId="dbeaver.app.StandaloneActivity" categoryId="dbeaver.app.StandaloneCategory"/>
