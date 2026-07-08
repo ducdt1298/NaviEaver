@@ -336,6 +336,7 @@
                     <parameter name="serverType" value="postgresql"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                     <property name="escapeSyntaxCallMode" value="callIfNoReturn"/>
                 </driver>
                 <!-- Bad driver: it must be declared in generic provider -->
@@ -394,6 +395,7 @@
                     <parameter name="serverType" value="timescale"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <driver
@@ -418,6 +420,7 @@
                     <parameter name="serverType" value="yellowbrick"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                     <property name="@dbeaver-default-resultset.maxrows.sql" value="true"/>
                 </driver>
                 <driver id="postgres-yellowbrick-jdbc"/>
@@ -444,6 +447,7 @@
                     <parameter name="serverType" value="yugabytedb"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <driver
@@ -468,6 +472,7 @@
                     <parameter name="serverType" value="cockroach"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <driver
@@ -492,6 +497,7 @@
                     <parameter name="serverType" value="materialize"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <driver
@@ -526,6 +532,7 @@
                     <parameter name="serverType" value="redshift"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                     <property name="@dbeaver-default-resultset.maxrows.sql" value="true"/>
                 </driver>
 
@@ -549,6 +556,7 @@
                     <parameter name="serverType" value="edb"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                     <property name="escapeSyntaxCallMode" value="callIfNoReturn"/>
                 </driver>
 
@@ -577,6 +585,7 @@
                     <parameter name="needsPort" value="false"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                     <property name="socketFactory" value="com.google.cloud.sql.postgres.SocketFactory"/>
                 </driver>
 
@@ -602,6 +611,7 @@
                     <parameter name="serverType" value="cratedb"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <driver
@@ -626,6 +636,7 @@
                     <parameter name="serverType" value="risingwave"/>
                     <property name="loginTimeout" value="20"/>
                     <property name="connectTimeout" value="20"/>
+                    <property name="tcpKeepAlive" value="true"/>
                 </driver>
 
                 <provider-properties drivers="*">

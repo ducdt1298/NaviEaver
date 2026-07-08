@@ -137,7 +137,12 @@ public class DBPConnectionConfiguration implements DBPObject {
         this.runtimeAttributes = new HashMap<>();
         this.handlers = new ArrayList<>();
         this.bootstrap = new DBPConnectionBootstrap();
-        this.keepAliveInterval = 0;
+        // NaviEaver: keep-alive ping on by default (30s) so idle/dropped connections auto-reconnect
+        // instead of hanging on the next query (e.g. opening a Postgres table after the server timed
+        // out the session). A 0 interval is never serialized (DataSourceSerializerModern only
+        // writes/reads keepAlive when > 0), so existing connections that had keep-alive off inherit
+        // this default on load — it doubles as the migration for pre-existing connections.
+        this.keepAliveInterval = 30;
         this.closeIdleConnection = true;
         this.closeIdleInterval = 0;
     }
