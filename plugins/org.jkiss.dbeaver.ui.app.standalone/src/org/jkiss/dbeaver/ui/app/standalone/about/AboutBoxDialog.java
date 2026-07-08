@@ -182,7 +182,7 @@ public class AboutBoxDialog extends InformationDialog
         versionLabel.setEditable(false);
         versionLabel.setBackground(background);
         versionLabel.setText(
-            CoreMessages.dialog_about_label_version + "0.0.1"
+            CoreMessages.dialog_about_label_version + "0.0.2"
             + "  ·  Engine: DBeaver " + GeneralUtils.getPlainVersion());
         gd = new GridData(GridData.FILL_HORIZONTAL);
         gd.horizontalAlignment = GridData.CENTER;
