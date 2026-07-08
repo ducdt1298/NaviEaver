@@ -21,8 +21,8 @@ $LucideDir = Join-Path $RepoRoot 'tools\icon-sources\lucide'
 $CustomDir = Join-Path $RepoRoot 'tools\icon-sources\custom'
 $ContactSheet = Join-Path $RepoRoot 'tools\icon-sources\contact-sheet.html'
 
-# Brand stroke (locked in the plan).
-$BrandStroke = '#0f9d8f'
+# Brand stroke (NaviEaver). Darkened a notch from #0f9d8f for a slightly bolder icon tone.
+$BrandStroke = '#0c8478'
 
 if (-not (Test-Path $CsvPath)) { throw "Missing $CsvPath - run scan-icon-targets.ps1 first" }
 if (-not (Test-Path $LucideDir)) { throw "Missing $LucideDir - vendor Lucide first" }
