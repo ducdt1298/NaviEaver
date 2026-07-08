@@ -49,14 +49,16 @@ import java.util.Map;
  * plain monospace {@link StyledText} if the SQL service is unavailable. Background-loaded the
  * first time the panel becomes active and refreshed on demand.
  * <p>
- * When this panel activates, the default Value panel (id {@code value-view}) is closed so the
- * user only sees the DDL — otherwise the DDL would share screen real-estate with the cell-value
- * editor which is irrelevant when reading schema source.
+ * When this panel activates, the default Value panel (id {@code value-view}) and the Calc
+ * aggregate panel (id {@code column-aggregate}) are closed so the user only sees the DDL —
+ * otherwise the DDL would share screen real-estate with panels that are irrelevant when
+ * reading schema source.
  */
 public class DDLPreviewPanel extends ResultSetPanelBase {
 
     public static final String PANEL_ID = "results-ddl";
     private static final String VALUE_PANEL_ID = "value-view";
+    private static final String CALC_PANEL_ID = "column-aggregate";
 
     private static final Log log = Log.getLog(DDLPreviewPanel.class);
 
@@ -108,13 +110,18 @@ public class DDLPreviewPanel extends ResultSetPanelBase {
 
     @Override
     public void activatePanel() {
-        // Hide the default Value panel so the user sees the DDL on its own (otherwise the panel
-        // folder shows a Value tab next to DDL which adds noise the user explicitly didn't want).
+        // Hide the default Value panel and the Calc (aggregate) panel so the user sees the DDL
+        // on its own. The panel folder is additive, so a previously-opened Value or Calc tab
+        // would otherwise sit next to DDL and add noise the user explicitly didn't want.
         if (presentation != null
             && presentation.getController() instanceof ResultSetViewer rsv
-            && rsv.isPanelVisible(VALUE_PANEL_ID)
         ) {
-            rsv.closePanel(VALUE_PANEL_ID);
+            if (rsv.isPanelVisible(VALUE_PANEL_ID)) {
+                rsv.closePanel(VALUE_PANEL_ID);
+            }
+            if (rsv.isPanelVisible(CALC_PANEL_ID)) {
+                rsv.closePanel(CALC_PANEL_ID);
+            }
         }
         refresh(false);
     }
