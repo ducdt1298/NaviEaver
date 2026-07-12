@@ -8,7 +8,7 @@
         <groupId>com.dbeaver.common</groupId>
         <artifactId>com.dbeaver.common.main</artifactId>
         <version>2.7.0-SNAPSHOT</version>
-        <relativePath>../dbeaver-common/pom.xml</relativePath>
+        <relativePath>dbeaver-common/pom.xml</relativePath>
     </parent>
 
     <groupId>org.jkiss.dbeaver</groupId>
@@ -25,7 +25,7 @@
 
     <modules>
         <!-- dbeaver-jdbc-libsql-->
-        <module>../dbeaver-jdbc-libsql</module>
+        <module>dbeaver-jdbc-libsql</module>
 
         <module>plugins</module>
         <module>features</module>

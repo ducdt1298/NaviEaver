@@ -43,9 +43,10 @@ fi
 ###############################################################################
 
 # Define paths relative to the script location
-WORKSPACE_DIR="$(dirname "$(dirname "$SCRIPT_DIR")")"
-DBEAVER_COMMON_DIR="${WORKSPACE_DIR}/dbeaver-common"
-DBEAVER_JDBC_LIBSQL_DIR="${WORKSPACE_DIR}/dbeaver-jdbc-libsql"
+# NaviEaver fork: sibling repos live INSIDE the repo root (tools/..), not next to it
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+DBEAVER_COMMON_DIR="${REPO_DIR}/dbeaver-common"
+DBEAVER_JDBC_LIBSQL_DIR="${REPO_DIR}/dbeaver-jdbc-libsql"
 PRODUCT_DIR="${SCRIPT_DIR}/../product"
 AGGREGATE_DIR="${PRODUCT_DIR}/aggregate"
 

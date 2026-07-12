@@ -1,5 +1,5 @@
 # Captures a screenshot of the running NaviEaver workbench window for verification.
-param([string]$TitleLike = 'NaviEaver*', [string]$OutPath = 'C:\Users\duc01\Desktop\dbeaver-build-logs\navieaver-window.png')
+param([string]$TitleLike = 'NaviEaver*', [string]$OutPath = 'C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\navieaver-window.png')
 
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms

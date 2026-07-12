@@ -17,12 +17,12 @@ This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver*
 
 ## Build
 
-The build is **Maven (Tycho)**, not plain `mvn`. It requires sibling repositories cloned next to this one in the same workspace dir. The helper scripts handle this:
+The build is **Maven (Tycho)**, not plain `mvn`. It requires the `dbeaver-common` and `dbeaver-jdbc-libsql` repositories. **NaviEaver fork:** unlike upstream (which keeps them as siblings on the Desktop), this fork keeps them **inside the repo root** (`dbeaver-common/`, `dbeaver-jdbc-libsql/`) so the Desktop stays uncluttered. Both are their own git repos and are `.gitignore`d here. The helper scripts handle cloning:
 
 - `tools/build.sh` (Linux/macOS) and `tools/build.cmd` (Windows) — the canonical build entry points.
-  - They clone `dbeaver-common` and `dbeaver-jdbc-libsql` as siblings of this repo if missing, then run `mvnw clean install` against `product/aggregate` with profiles `-Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce,appstore -T 1C`.
-  - The `mvnw` wrapper lives in `dbeaver-common`, not in this repo.
-- Required workspace layout: `<workspace>/dbeaver` (this repo), `<workspace>/dbeaver-common`, `<workspace>/dbeaver-jdbc-libsql`. The root `pom.xml` includes `../dbeaver-common` and `../dbeaver-jdbc-libsql` as modules.
+  - They clone `dbeaver-common` and `dbeaver-jdbc-libsql` into the repo root if missing, then run `mvnw clean install` against `product/aggregate` with profiles `-Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce,appstore -T 1C`.
+  - The `mvnw` wrapper lives in `dbeaver-common/`.
+- Required layout: `NaviEaver/` (this repo), `NaviEaver/dbeaver-common/`, `NaviEaver/dbeaver-jdbc-libsql/`. The root `pom.xml` references `dbeaver-common` (as the Maven parent) and `dbeaver-jdbc-libsql` (as a module) with in-repo relative paths; `product/aggregate/pom.xml` references `../../dbeaver-common`. (Upstream uses `../dbeaver-common` etc. — if you ever merge upstream pom changes, re-apply the in-repo relative paths.)
 - CI is the source of truth for the supported build command — see `.github/workflows/push-pr-devel.yml`, which delegates to `dbeaver/dbeaver-common/.github/workflows/mvn-package.yml`.
 
 To build a subset, invoke the wrapper directly against a specific module pom (e.g. `dbeaver-common/mvnw -pl :org.jkiss.dbeaver.model -am`). Do not run `mvn` from this repo's root — Tycho needs the aggregate.
@@ -43,7 +43,7 @@ The shell script invokes `dbeaver-common\mvnw.cmd clean package -Pproduct-dbeave
 
 Tycho is incremental for unchanged bundles only across module-level cache; `clean package` from a cold state takes ~15–30 min on first run (P2 + Maven dependency downloads), and ~2 min for warm rebuilds of a single bundle group.
 
-Build logs land in `C:\Users\duc01\Desktop\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
+Build logs land in `C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
 
 ### Running the build so the user can watch it live
 
@@ -88,7 +88,7 @@ Copy-Item -Path $src -Destination $dst -Recurse
 
 Running the launcher without `navieaver\jre\bin\javaw.exe` present gives the dialog *"A Java Runtime Environment (JRE) or Java Development Kit (JDK) must be available in order to run DBeaver."* and exits. Re-copy after every `clean package` since `product/community/target` is wiped each build.
 
-**3. Verify (optional).** `tools/capture-window.ps1` screenshots the currently focused NaviEaver window to `C:\Users\duc01\Desktop\dbeaver-build-logs\navieaver-window.png` — useful for visually confirming UI changes after a build.
+**3. Verify (optional).** `tools/capture-window.ps1` screenshots the currently focused NaviEaver window to `C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\navieaver-window.png` — useful for visually confirming UI changes after a build.
 
 ## Tests
 
@@ -184,7 +184,7 @@ What this fork has changed vs. stock DBeaver — keep these in mind so a future 
 
 ## Things that will trip you up
 
-- Running `mvn` from this repo without the sibling `dbeaver-common`/`dbeaver-jdbc-libsql` checkouts fails immediately — the root pom references them as modules. Always go through `tools/build.{sh,cmd}` on first build.
+- Running `mvn` from this repo without the in-repo `dbeaver-common/`/`dbeaver-jdbc-libsql/` checkouts fails immediately — the root pom references them (as Maven parent + module). Always go through `tools/build.{sh,cmd}` on first build; they clone the two repos into the repo root. Both are `.gitignore`d, so a fresh clone of NaviEaver won't have them until the build script fetches them.
 - Adding a new package to a bundle without exporting it in `MANIFEST.MF` compiles in the IDE (split packages, friend access) but fails the Tycho build, which honors OSGi visibility.
 - Tests are `eclipse-test-plugin`, not standard surefire — they run inside an OSGi runtime via the headless product. Plain JUnit-from-IDE works only if you launch with the right PDE test configuration; `mvnw` is the reliable path.
 - The IDE workspace is generated by `generate_workspace.{sh,cmd}` which calls `../idea-rcp-launch-config-generator` — that's a separate non-public repo. Without it, set up the workspace manually in Eclipse PDE by importing `plugins/`, `features/`, `product/`, and `test/` as existing projects, plus the sibling `dbeaver-common` plugins.

@@ -63,3 +63,12 @@ $RECYCLE.BIN/
 
 # Mac crap
 .DS_Store
+
+#############
+## NaviEaver fork: sibling build repos + logs kept inside the repo root
+## (moved off the Desktop to keep it uncluttered). They are their own git
+## repos / generated output and must never be tracked by this repo.
+#############
+/dbeaver-common/
+/dbeaver-jdbc-libsql/
+/dbeaver-build-logs/
