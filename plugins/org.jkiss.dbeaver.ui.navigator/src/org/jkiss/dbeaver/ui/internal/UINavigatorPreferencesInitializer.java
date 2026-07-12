@@ -38,6 +38,8 @@ public class UINavigatorPreferencesInitializer extends AbstractPreferenceInitial
 
         // Navigator
         PrefUtils.setDefaultPreferenceValue(store, NavigatorPreferences.NAVIGATOR_EXPAND_ON_CONNECT, false);
+        // NaviEaver: cascade auto-expand to the next meaningful level (databases -> schemas -> tables) on by default.
+        PrefUtils.setDefaultPreferenceValue(store, NavigatorPreferences.NAVIGATOR_AUTO_EXPAND_CHILDREN, true);
         PrefUtils.setDefaultPreferenceValue(store, NavigatorPreferences.NAVIGATOR_RESTORE_FILTER, true);
         PrefUtils.setDefaultPreferenceValue(store, NavigatorPreferences.NAVIGATOR_RESTORE_STATE_DEPTH, 0);
         PrefUtils.setDefaultPreferenceValue(store, NavigatorPreferences.NAVIGATOR_COLOR_ALL_NODES, false);

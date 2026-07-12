@@ -18,6 +18,8 @@ package org.jkiss.dbeaver.ui.navigator.database;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.jface.viewers.ITreeViewerListener;
+import org.eclipse.jface.viewers.TreeExpansionEvent;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.MouseAdapter;
@@ -30,6 +32,7 @@ import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.views.properties.IPropertySheetPage;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
+import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.ModelPreferences;
 import org.jkiss.dbeaver.model.DBPDataSource;
 import org.jkiss.dbeaver.model.DBPDataSourceContainer;
@@ -38,7 +41,16 @@ import org.jkiss.dbeaver.model.navigator.*;
 import org.jkiss.dbeaver.model.navigator.meta.DBXTreeNodeHandler;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceListener;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceStore;
+import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
+import org.jkiss.dbeaver.model.runtime.DBRRunnableWithResult;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
+import org.jkiss.dbeaver.model.struct.DBSEntity;
+import org.jkiss.dbeaver.model.struct.DBSObject;
+import org.jkiss.dbeaver.model.struct.DBSObjectContainer;
+import org.jkiss.dbeaver.model.struct.rdb.DBSCatalog;
+import org.jkiss.dbeaver.model.struct.rdb.DBSSchema;
+import org.jkiss.dbeaver.model.struct.rdb.DBSTable;
+import org.jkiss.dbeaver.model.struct.rdb.DBSView;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.runtime.ui.UIServiceConnections;
 import org.jkiss.dbeaver.runtime.ui.UIServiceSQL;
@@ -52,8 +64,10 @@ import org.jkiss.dbeaver.ui.navigator.NavigatorPreferences;
 import org.jkiss.dbeaver.ui.navigator.NavigatorUtils;
 import org.jkiss.dbeaver.ui.navigator.actions.NavigatorHandlerObjectOpen;
 import org.jkiss.dbeaver.ui.navigator.database.load.TreeNodeSpecial;
+import org.jkiss.dbeaver.utils.RuntimeUtils;
 import org.jkiss.utils.CommonUtils;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
@@ -228,6 +242,21 @@ public abstract class NavigatorViewBase extends ViewPart
             }
         });
 
+        // NaviEaver: cascade auto-expand. Expanding a container reveals the next meaningful level
+        // (connection -> databases, database -> schemas, schema -> tables). Only on the main navigator
+        // view, so object-picker dialogs that reuse DatabaseNavigatorTree are unaffected.
+        navigatorTree.getViewer().addTreeListener(new ITreeViewerListener() {
+            @Override
+            public void treeExpanded(TreeExpansionEvent event) {
+                autoExpandToNextLevel(event.getElement());
+            }
+
+            @Override
+            public void treeCollapsed(TreeExpansionEvent event) {
+                // nothing
+            }
+        });
+
         // Hook context menu
         NavigatorUtils.addContextMenu(this.getSite(), navigatorTree.getViewer());
         installDragAndDropSupport(navigatorTree);
@@ -252,6 +281,97 @@ public abstract class NavigatorViewBase extends ViewPart
         } else {
             viewer.expandToLevel(node, 1);
         }
+    }
+
+    // Grouping-folder child types that mark a "next meaningful level" worth auto-expanding.
+    private static final Class<?>[] AUTO_EXPAND_CHILD_TYPES = {DBSCatalog.class, DBSSchema.class, DBSTable.class};
+
+    /**
+     * NaviEaver cascade auto-expand: when a container node is expanded, reveal the next meaningful
+     * level (databases / schemas / tables) by auto-expanding the matching grouping folder one level.
+     * Naturally bounded — table items and Columns/Views/Functions folders never match, so it stops.
+     */
+    private void autoExpandToNextLevel(@Nullable Object element) {
+        if (!DBWorkbench.getPlatform().getPreferenceStore().getBoolean(NavigatorPreferences.NAVIGATOR_AUTO_EXPAND_CHILDREN)) {
+            return;
+        }
+        if (!(element instanceof DBNNode node)) {
+            return;
+        }
+        // Only cascade from a connection or a catalog/schema-like container. Skip tables/views/columns
+        // to avoid needlessly force-loading their children.
+        if (!(node instanceof DBNDataSource)) {
+            if (!(node instanceof DBNDatabaseNode dbNode)) {
+                return;
+            }
+            DBSObject object = dbNode.getObject();
+            if (!(object instanceof DBSObjectContainer) || object instanceof DBSEntity) {
+                return;
+            }
+        }
+        final TreeViewer viewer = tree.getViewer();
+        // We're inside a treeExpanded callback and the node's children may still be lazy-loading
+        // (JFace shows a "Loading..." placeholder and populates asynchronously). Defer to a later UI
+        // cycle, force-load the model children ourselves, refresh so the real child widgets exist,
+        // then expand the target grouping folder.
+        UIUtils.asyncExec(() -> {
+            if (viewer.getControl().isDisposed()) {
+                return;
+            }
+            DBRRunnableWithResult<DBNDatabaseFolder> runnable = new DBRRunnableWithResult<>() {
+                @Override
+                public void run(DBRProgressMonitor monitor) throws InvocationTargetException {
+                    try {
+                        result = findNextLevelFolder(monitor, node);
+                    } catch (DBException e) {
+                        throw new InvocationTargetException(e);
+                    }
+                }
+            };
+            // Load children with a timeout. Don't use UI service to avoid UI interactions (see #10479).
+            RuntimeUtils.runTask(runnable, "Auto-expand navigator children", 5000);
+            DBNDatabaseFolder folder = runnable.getResult();
+            if (folder == null || viewer.getControl().isDisposed()) {
+                return;
+            }
+            // Rebuild the just-expanded node's child widgets from the now-loaded model (drops the
+            // "Loading..." placeholder), then expand the target folder to reveal the next level.
+            viewer.refresh(node);
+            if (!viewer.getExpandedState(folder)) {
+                viewer.expandToLevel(folder, 1);
+            }
+            viewer.reveal(folder);
+        });
+    }
+
+    @Nullable
+    private DBNDatabaseFolder findNextLevelFolder(@NotNull DBRProgressMonitor monitor, @NotNull DBNNode node) throws DBException {
+        DBNNode[] children = node.getChildren(monitor);
+        if (children == null) {
+            return null;
+        }
+        for (DBNNode child : children) {
+            if (child instanceof DBNDatabaseFolder folder) {
+                Class<? extends DBSObject> childrenClass = folder.getChildrenClass();
+                if (childrenClass != null && isNextLevelChildType(childrenClass)) {
+                    return folder;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isNextLevelChildType(@NotNull Class<?> childrenClass) {
+        // Tables folder only — Views are a separate DBSView branch and must not auto-expand.
+        if (DBSView.class.isAssignableFrom(childrenClass)) {
+            return false;
+        }
+        for (Class<?> type : AUTO_EXPAND_CHILD_TYPES) {
+            if (type.isAssignableFrom(childrenClass)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void onSelectionChange(@NotNull IStructuredSelection structSel) {
