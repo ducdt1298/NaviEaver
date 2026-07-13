@@ -42,6 +42,10 @@ public class TrayIconHandler {
     // fully quit the app when it is running in the background. When null, no Exit item is shown.
     private Runnable exitAction;
 
+    // NaviEaver: optional "Show" action, wired by the background-tray manager to restore the exact shell
+    // it hid. Needed because a hidden (setVisible(false)) shell is not returned by getActiveWorkbenchShell().
+    private Runnable showAction;
+
     public static boolean isSupported() {
         return SystemTray.isSupported();
     }
@@ -51,6 +55,14 @@ public class TrayIconHandler {
      */
     public void setExitAction(Runnable exitAction) {
         this.exitAction = exitAction;
+    }
+
+    /**
+     * NaviEaver: sets the action invoked by the tray "Show" item / left-click. When set it takes over from
+     * the default active-shell lookup (which fails for a hidden shell).
+     */
+    public void setShowAction(Runnable showAction) {
+        this.showAction = showAction;
     }
 
     public void show()
@@ -106,18 +118,34 @@ public class TrayIconHandler {
     }
 
     private void showMainWindow() {
+        if (showAction != null) {
+            // The tray manager knows the exact shell it hid — let it restore that one.
+            showAction.run();
+            return;
+        }
         UIUtils.asyncExec(() -> {
-            Shell activeShell = UIUtils.getActiveWorkbenchShell();
-            if (activeShell != null){
+            Shell shell = UIUtils.getActiveWorkbenchShell();
+            if (shell == null) {
+                // A hidden (setVisible(false)) shell is not "active" — scan all top-level shells instead.
+                for (Shell s : org.eclipse.swt.widgets.Display.getDefault().getShells()) {
+                    if (s != null && !s.isDisposed()) {
+                        shell = s;
+                        if (!s.isVisible()) {
+                            break; // prefer a hidden one — that's the window we minimized to tray
+                        }
+                    }
+                }
+            }
+            if (shell != null && !shell.isDisposed()) {
                 // NaviEaver: when running in the background the shell is hidden (setVisible(false)),
                 // not just minimized — restore both cases.
-                if (!activeShell.isVisible()) {
-                    activeShell.setVisible(true);
+                if (!shell.isVisible()) {
+                    shell.setVisible(true);
                 }
-                if (activeShell.getMinimized()) {
-                    activeShell.setMinimized(false);
+                if (shell.getMinimized()) {
+                    shell.setMinimized(false);
                 }
-                activeShell.forceActive();
+                shell.forceActive();
             }
         });
     }

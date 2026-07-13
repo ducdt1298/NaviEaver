@@ -588,6 +588,19 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
                         keepTrying = false;
                         primaryInstance = false;
                     } else {
+                        // NaviEaver: the workspace is held by another live instance (possibly minimized to
+                        // the tray). Hand off to it — restore its window and quit this second launch — instead
+                        // of the scary lock-conflict dialog. Only if no running instance is reachable do we
+                        // fall through to the dialog below.
+                        try {
+                            IInstanceController running = DBeaverInstanceServer.createReachableClient(defaultHomePath);
+                            if (running != null) {
+                                running.bringToFront();
+                                return false;
+                            }
+                        } catch (Throwable e) {
+                            log.debug("Can't hand off to running instance", e);
+                        }
                         // Can't lock specified path
                         int msgResult = showMessageBox(
                             "NaviEaver - Can't lock workspace",

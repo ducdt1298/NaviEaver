@@ -88,6 +88,57 @@ public class DBeaverInstanceServer extends ApplicationInstanceServer<IInstanceCo
         return createClient(null);
     }
 
+    /**
+     * NaviEaver: finds ANY other live NaviEaver instance registered for the given workspace and returns a
+     * reachable client to it. Unlike {@link #createClient(Path)} (which only checks the current process's own
+     * registry entry), this scans every registered PID except our own — so a freshly launched second instance
+     * can hand off to the one already holding the workspace (e.g. minimized to the tray) instead of failing to
+     * lock and showing a conflict dialog.
+     */
+    @Nullable
+    public static IInstanceController createReachableClient(@Nullable Path workspacePath) {
+        final Path path = getConfigPath(workspacePath);
+        if (Files.notExists(path)) {
+            return null;
+        }
+        java.util.Properties props = new java.util.Properties();
+        try (Reader reader = Files.newBufferedReader(path)) {
+            props.load(reader);
+        } catch (IOException e) {
+            log.debug("Can't read instance registry: " + e.getMessage());
+            return null;
+        }
+        long selfPid = ProcessHandle.current().pid();
+        String prefix = InstanceServerProperties.PROPERTY_INSTANCE + ".";
+        java.util.Set<Long> pids = new java.util.LinkedHashSet<>();
+        for (String key : props.stringPropertyNames()) {
+            if (key.startsWith(prefix)) {
+                int dot = key.indexOf('.', prefix.length());
+                if (dot > 0) {
+                    try {
+                        pids.add(Long.parseLong(key.substring(prefix.length(), dot)));
+                    } catch (NumberFormatException ignored) {
+                        // skip malformed key
+                    }
+                }
+            }
+        }
+        for (Long pid : pids) {
+            if (pid == selfPid) {
+                continue;
+            }
+            InstanceServerProperties sp = InstanceServerProperties.readFrom(props, pid);
+            if (sp == null) {
+                continue;
+            }
+            IInstanceController client = connectAndPing(sp);
+            if (client != null) {
+                return client;
+            }
+        }
+        return null;
+    }
+
     @Nullable
     public static IInstanceController createClient(@Nullable Path workspacePath) {
         final Path path = getConfigPath(workspacePath);
@@ -96,7 +147,11 @@ public class DBeaverInstanceServer extends ApplicationInstanceServer<IInstanceCo
         if (serverProperties == null) {
             return null;
         }
+        return connectAndPing(serverProperties);
+    }
 
+    @Nullable
+    private static IInstanceController connectAndPing(@NotNull InstanceServerProperties serverProperties) {
         final IInstanceController instance = RestClient
             .builder(URI.create("http://localhost:" + serverProperties.port()), IInstanceController.class)
             .setSslContext(initCustomSslContext())
@@ -279,13 +334,26 @@ public class DBeaverInstanceServer extends ApplicationInstanceServer<IInstanceCo
     @Override
     public void bringToFront() {
         UIUtils.syncExec(() -> {
-            final Shell shell = UIUtils.getActiveShell();
-            if (shell != null) {
-                if (!shell.getMinimized()) {
-                    shell.setMinimized(true);
+            Shell shell = UIUtils.getActiveShell();
+            if (shell == null) {
+                // NaviEaver: a shell hidden to the tray (setVisible(false)) is not "active" — find the
+                // workbench window's shell so a second launch can restore it instead of conflicting.
+                org.eclipse.ui.IWorkbench workbench = org.eclipse.ui.PlatformUI.getWorkbench();
+                org.eclipse.ui.IWorkbenchWindow window = workbench == null ? null : workbench.getActiveWorkbenchWindow();
+                if (window == null && workbench != null && workbench.getWorkbenchWindowCount() > 0) {
+                    window = workbench.getWorkbenchWindows()[0];
                 }
-                shell.setMinimized(false);
+                shell = window == null ? null : window.getShell();
+            }
+            if (shell != null && !shell.isDisposed()) {
+                if (!shell.isVisible()) {
+                    shell.setVisible(true);
+                }
+                if (shell.getMinimized()) {
+                    shell.setMinimized(false);
+                }
                 shell.setActive();
+                shell.forceActive();
             }
         });
     }

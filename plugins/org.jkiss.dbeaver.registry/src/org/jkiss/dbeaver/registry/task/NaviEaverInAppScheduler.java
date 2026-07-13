@@ -266,8 +266,8 @@ public class NaviEaverInAppScheduler implements DBTScheduler {
             if (error != null) {
                 log.error("Scheduled task '" + this.task.getName() + "' finished with error", error);
             } else {
+                // NaviEaver: no success balloon on every run — only log it (failures still notify below).
                 log.debug("Scheduled task '" + this.task.getName() + "' finished successfully");
-                notifyUser("Auto backup completed", "Backup '" + this.task.getName() + "' completed", false);
             }
         }
 

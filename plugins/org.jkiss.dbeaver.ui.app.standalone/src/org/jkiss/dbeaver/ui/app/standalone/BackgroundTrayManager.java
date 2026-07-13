@@ -51,6 +51,7 @@ public class BackgroundTrayManager {
     private TrayIconHandler trayHandler;
     private volatile boolean exiting;
     private boolean backgroundHintShown;
+    private Shell hiddenShell;
 
     private BackgroundTrayManager() {
     }
@@ -79,6 +80,7 @@ public class BackgroundTrayManager {
      * Hides the given shell to the system tray and ensures the tray icon (with Show/Exit) is visible.
      */
     public void hideToTray(@NotNull Shell shell) {
+        this.hiddenShell = shell;
         ensureTray();
         shell.setVisible(false);
         if (!backgroundHintShown && trayHandler != null) {
@@ -115,8 +117,37 @@ public class BackgroundTrayManager {
         if (trayHandler == null) {
             trayHandler = new TrayIconHandler();
             trayHandler.setExitAction(this::exitApplication);
+            trayHandler.setShowAction(this::showFromTray);
             trayHandler.show();
         }
+    }
+
+    /**
+     * Restores the window hidden by {@link #hideToTray}. Wired into the tray "Show" item / left-click,
+     * because a shell hidden via {@code setVisible(false)} is not returned by the active-shell lookup.
+     */
+    public void showFromTray() {
+        UIUtils.asyncExec(() -> {
+            Shell shell = hiddenShell;
+            if (shell == null || shell.isDisposed()) {
+                // Fall back to the current workbench shell if we lost the reference.
+                var window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+                if (window == null && PlatformUI.getWorkbench().getWorkbenchWindowCount() > 0) {
+                    window = PlatformUI.getWorkbench().getWorkbenchWindows()[0];
+                }
+                shell = window == null ? null : window.getShell();
+            }
+            if (shell != null && !shell.isDisposed()) {
+                if (!shell.isVisible()) {
+                    shell.setVisible(true);
+                }
+                if (shell.getMinimized()) {
+                    shell.setMinimized(false);
+                }
+                shell.setActive();
+                shell.forceActive();
+            }
+        });
     }
 
     public synchronized void disposeTray() {
