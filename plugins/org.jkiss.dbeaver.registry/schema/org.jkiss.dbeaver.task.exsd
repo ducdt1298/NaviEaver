@@ -19,6 +19,7 @@
       <complexType>
          <sequence>
             <element ref="task" minOccurs="0" maxOccurs="unbounded"/>
+            <element ref="scheduler" minOccurs="0" maxOccurs="unbounded"/>
          </sequence>
          <attribute name="point" type="string" use="required">
             <annotation>
@@ -52,10 +53,54 @@
          <attribute name="name" type="string" use="required">
             <annotation>
                <documentation>
-                  
+
                </documentation>
             </annotation>
          </attribute>
+      </complexType>
+   </element>
+
+   <element name="scheduler">
+      <annotation>
+         <documentation>
+            A DBTScheduler implementation. May be gated by an optional &lt;enabledWhen&gt; expression
+            (e.g. a systemTest on osgi.os) so a scheduler only activates on a given platform.
+         </documentation>
+      </annotation>
+      <complexType>
+         <sequence>
+            <element ref="enabledWhen" minOccurs="0" maxOccurs="1"/>
+         </sequence>
+         <attribute name="name" type="string" use="required">
+            <annotation>
+               <documentation>
+                  Display name of the scheduler.
+               </documentation>
+            </annotation>
+         </attribute>
+         <attribute name="class" type="string" use="required">
+            <annotation>
+               <appInfo>
+                  <meta.attribute kind="java" basedOn=":org.jkiss.dbeaver.model.task.DBTScheduler"/>
+               </appInfo>
+               <documentation>
+                  Implementation class.
+               </documentation>
+            </annotation>
+         </attribute>
+      </complexType>
+   </element>
+
+   <element name="enabledWhen">
+      <annotation>
+         <documentation>
+            Eclipse core-expression that must evaluate to true for the scheduler to be enabled.
+         </documentation>
+      </annotation>
+      <complexType>
+         <sequence>
+            <any minOccurs="0" maxOccurs="unbounded"/>
+         </sequence>
       </complexType>
    </element>
 

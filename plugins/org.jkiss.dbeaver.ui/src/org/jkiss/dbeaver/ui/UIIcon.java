@@ -28,6 +28,10 @@ public class UIIcon {
 
     public static final DBIcon DBEAVER_LOGO = new DBIcon("dbeaver_logo", "dbeaver_logo_medium.png"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon DBEAVER_LOGO_SMALL = new DBIcon("dbeaver_logo_small", "dbeaver_logo_small.png"); //$NON-NLS-1$ //$NON-NLS-2$
+    // NaviEaver brand logo (rendered by tools/render-brand-icons.ps1) — used for the system tray and
+    // notification pop-ups so no DBeaver logo is shown to the user.
+    public static final DBIcon NAVIEAVER_LOGO = new DBIcon("navieaver_logo", "navieaver_logo_medium.png"); //$NON-NLS-1$ //$NON-NLS-2$
+    public static final DBIcon NAVIEAVER_LOGO_SMALL = new DBIcon("navieaver_logo_small", "navieaver_logo_small.png"); //$NON-NLS-1$ //$NON-NLS-2$
 
     public static final DBIcon SEPARATOR_V = new DBIcon("separator_v", "misc/separator_v.png"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon SEPARATOR_H = new DBIcon("separator_h", "misc/separator_h.png"); //$NON-NLS-1$ //$NON-NLS-2$

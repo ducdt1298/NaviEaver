@@ -1,0 +1,20 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#0c8478"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <!-- database cylinder (upper-left): scheduled backups of a database -->
+  <ellipse cx="9" cy="4" rx="6" ry="2" />
+  <path d="M3 4v9c0 1 2.5 1.9 6 2" />
+  <path d="M15 4v4.5" />
+  <path d="M3 8.5c0 1 2.5 1.9 6 2" />
+  <!-- clock badge (lower-right): on a schedule -->
+  <circle cx="16.5" cy="16.5" r="5.5" />
+  <path d="M16.5 14.2v2.4l1.6 1" />
+</svg>

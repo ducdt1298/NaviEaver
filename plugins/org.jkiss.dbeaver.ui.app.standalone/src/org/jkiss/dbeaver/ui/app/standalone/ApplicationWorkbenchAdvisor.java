@@ -54,6 +54,7 @@ import org.jkiss.dbeaver.model.app.DBPApplicationDesktop;
 import org.jkiss.dbeaver.model.app.DBPProject;
 import org.jkiss.dbeaver.model.impl.preferences.BundlePreferenceStore;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceStore;
+import org.jkiss.dbeaver.model.task.DBTSchedulerDescriptor;
 import org.jkiss.dbeaver.model.task.DBTTaskManager;
 import org.jkiss.dbeaver.registry.BasePlatformImpl;
 import org.jkiss.dbeaver.registry.DataSourceRegistry;
@@ -292,6 +293,31 @@ public class ApplicationWorkbenchAdvisor extends IDEWorkbenchAdvisor {
         if (DBWorkbench.getPlatform() instanceof DesktopPlatform platformDesktop) {
             platformDesktop.setWorkbenchStarted(true);
         }
+
+        // NaviEaver: instantiate the in-app backup scheduler so any schedules saved in a previous
+        // session resume firing (on Windows the scheduler is enabled; elsewhere getActiveScheduler
+        // returns null and this is a no-op).
+        startBackupScheduler();
+    }
+
+    private void startBackupScheduler() {
+        try {
+            for (DBPProject project : DBWorkbench.getPlatform().getWorkspace().getProjects()) {
+                DBTTaskManager taskManager = project.getTaskManager();
+                if (taskManager == null) {
+                    continue;
+                }
+                DBTSchedulerDescriptor scheduler = taskManager.getRegistry().getActiveScheduler();
+                if (scheduler != null) {
+                    // Constructing the scheduler instance starts its periodic dispatcher.
+                    scheduler.getInstance();
+                }
+                // The scheduler is registry-level (shared across projects) — one instantiation suffices.
+                return;
+            }
+        } catch (Throwable e) {
+            log.debug("Can't start background backup scheduler", e);
+        }
     }
 
     private void filterPreferencePages() {
@@ -375,6 +401,8 @@ public class ApplicationWorkbenchAdvisor extends IDEWorkbenchAdvisor {
     @Override
     public void postShutdown() {
         super.postShutdown();
+        // NaviEaver: remove the background tray icon (if any) on real shutdown.
+        BackgroundTrayManager.getInstance().disposeTray();
         if (AWTUtils.isDesktopSupported()) {
             // System events
             Desktop desktop = Desktop.getDesktop();

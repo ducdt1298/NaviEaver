@@ -31,6 +31,13 @@
             namespace="org.jkiss.dbeaver.ui.toolbar.configuration"
             properties="visible"
             type="java.lang.Object"/>
+        <!-- NaviEaver: gates the "Auto Backup..." menu to backup-capable connection/database/schema nodes -->
+        <propertyTester
+            class="org.jkiss.dbeaver.ui.actions.backup.AutoBackupPropertyTester"
+            id="org.jkiss.dbeaver.ui.actions.backup.AutoBackupPropertyTester"
+            namespace="org.jkiss.dbeaver.core.autobackup"
+            properties="supported"
+            type="org.jkiss.dbeaver.model.navigator.DBNNode"/>
     </extension>
 
     <extension point="org.eclipse.ui.views">
@@ -74,6 +81,8 @@
         <command id="org.jkiss.dbeaver.core.navigator.bookmark.add" name="%command.org.jkiss.dbeaver.core.navigator.bookmark.add.name" description="%command.org.jkiss.dbeaver.core.navigator.bookmark.add.description" categoryId="org.jkiss.dbeaver.core.navigator"/>
         <command id="org.jkiss.dbeaver.core.navigator.bookmark.navigate" name="%command.org.jkiss.dbeaver.core.navigator.bookmark.navigate.name" description="%command.org.jkiss.dbeaver.core.navigator.bookmark.navigate.description" categoryId="org.jkiss.dbeaver.core.navigator"/>
 
+        <command id="org.jkiss.dbeaver.core.autoBackup" name="Scheduled Backup..." description="Schedule a periodic backup for this database" categoryId="org.jkiss.dbeaver.core.database"/>
+        <command id="org.jkiss.dbeaver.core.scheduledBackups" name="Scheduled Backups..." description="Manage scheduled backups and restore dump files" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.core.connect" name="%command.org.jkiss.dbeaver.core.connect.name" description="%command.org.jkiss.dbeaver.core.connect.description" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.core.disconnect" name="%command.org.jkiss.dbeaver.core.disconnect.name" description="%command.org.jkiss.dbeaver.core.disconnect.description" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.folder.disconnect" name="%command.org.jkiss.dbeaver.core.disconnect.name" description="%command.org.jkiss.dbeaver.core.disconnect.description" categoryId="org.jkiss.dbeaver.core.database"/>
@@ -181,6 +190,8 @@
     </extension>
 
     <extension point="org.eclipse.ui.handlers">
+        <handler commandId="org.jkiss.dbeaver.core.autoBackup" class="org.jkiss.dbeaver.ui.actions.backup.AutoBackupHandler"/>
+        <handler commandId="org.jkiss.dbeaver.core.scheduledBackups" class="org.jkiss.dbeaver.ui.actions.backup.ScheduledBackupsHandler"/>
         <handler commandId="org.jkiss.dbeaver.core.eula.showPopup" class="org.jkiss.dbeaver.ui.eula.EULAHandler"/>
         <handler commandId="org.jkiss.dbeaver.core.new.connection" class="org.jkiss.dbeaver.ui.actions.datasource.DataSourceCreateHandler">
             <enabledWhen>
@@ -479,6 +490,8 @@
                 <command commandId="org.jkiss.dbeaver.core.migrate.connection">
                     <visibleWhen checkEnabled="true"/>
                 </command>
+                <!-- NaviEaver: Scheduled Backups management -->
+                <command commandId="org.jkiss.dbeaver.core.scheduledBackups" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/scheduled_backup.svg"/>
 
                 <separator name="additions" visible="false"/>
             </menu>
@@ -527,6 +540,18 @@
         <!-- All Context menus -->
         <menuContribution allPopups="false" locationURI="popup:org.eclipse.ui.popup.any?after=navigator_additions">
             <separator name="sql_tools" visible="true"/>
+
+            <!-- NaviEaver: Scheduled Backup on connection / database / schema nodes (Postgres, MySQL) -->
+            <command commandId="org.jkiss.dbeaver.core.autoBackup" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/scheduled_backup.svg">
+                <visibleWhen checkEnabled="false">
+                    <with variable="selection">
+                        <count value="1"/>
+                        <iterate operator="and">
+                            <test property="org.jkiss.dbeaver.core.autobackup.supported"/>
+                        </iterate>
+                    </with>
+                </visibleWhen>
+            </command>
 
             <command commandId="org.jkiss.dbeaver.core.project.active">
                 <visibleWhen checkEnabled="true"/>
@@ -788,6 +813,8 @@
 
         <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.core.databaseNavigator">
             <separator name="additions" visible="true"/>
+            <!-- NaviEaver: open the Scheduled Backups manager -->
+            <command commandId="org.jkiss.dbeaver.core.scheduledBackups" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/scheduled_backup.svg"/>
             <command commandId="org.eclipse.ui.navigate.collapseAll"/>
             <command commandId="org.jkiss.dbeaver.core.navigator.linkeditor"/>
         </menuContribution>

@@ -19,6 +19,9 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $LauncherIconDir = Join-Path $RepoRoot 'product\community\icons'
 $AppIconDir = Join-Path $RepoRoot 'plugins\org.jkiss.dbeaver.ui.app.standalone\icons'
 $AppRoot = Join-Path $RepoRoot 'plugins\org.jkiss.dbeaver.ui.app.standalone'
+# NaviEaver: the shared UI bundle needs its own logo (used by the notification popup + system tray,
+# replacing dbeaver_logo_*). Matches DBeaver logo sizes: medium 48, small 16, small@2x 32.
+$UiIconDir = Join-Path $RepoRoot 'plugins\org.jkiss.dbeaver.ui\icons'
 
 function Add-RoundedRect {
     param(
@@ -389,6 +392,12 @@ foreach ($sz in $windowSizes) {
 $aboutBmp = Render-Mark -size 128
 Save-Png -bmp $aboutBmp -path (Join-Path $AppIconDir 'navieaver_about.png')
 $aboutBmp.Dispose()
+
+# NaviEaver logo for the shared org.jkiss.dbeaver.ui bundle (UIIcon.NAVIEAVER_LOGO / _SMALL) —
+# used by notification pop-ups and the system tray. Sizes mirror the old dbeaver_logo_* assets.
+Save-Png -bmp $windowBitmaps[48] -path (Join-Path $UiIconDir 'navieaver_logo_medium.png')
+Save-Png -bmp $windowBitmaps[16] -path (Join-Path $UiIconDir 'navieaver_logo_small.png')
+Save-Png -bmp $windowBitmaps[32] -path (Join-Path $UiIconDir 'navieaver_logo_small@2x.png')
 
 # Linux launcher window icon — feature build.properties references this exact path.
 $linuxBmp = Render-Mark -size 256

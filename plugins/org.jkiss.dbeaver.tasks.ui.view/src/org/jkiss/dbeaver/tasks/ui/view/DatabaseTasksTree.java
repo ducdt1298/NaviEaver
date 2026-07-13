@@ -435,8 +435,15 @@ public class DatabaseTasksTree {
 
         DBTTaskManager taskManager = project.getTaskManager();
         DBTTask[] tasks = taskManager.getAllTasks();
-        if (tasks.length != 0) {
-            Collections.addAll(allTasks, tasks);
+        for (DBTTask task : tasks) {
+            // NaviEaver: auto-backup tasks are managed by the separate "Scheduled Backups" screen and
+            // must not appear in the generic Database Tasks view. Match the marker (set by the Auto Backup
+            // dialog) OR the schedule key (covers tasks created before the marker existed).
+            if (task.getProperties().containsKey("navieaver.autoBackup")
+                || task.getProperties().containsKey("navieaver.schedule")) {
+                continue;
+            }
+            allTasks.add(task);
         }
         DBTTaskFolder[] tasksFolders = taskManager.getTasksFolders();
         if (!ArrayUtils.isEmpty(tasksFolders)) {

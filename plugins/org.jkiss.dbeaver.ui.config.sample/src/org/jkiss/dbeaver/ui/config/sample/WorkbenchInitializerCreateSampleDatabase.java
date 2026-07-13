@@ -129,7 +129,7 @@ public class WorkbenchInitializerCreateSampleDatabase implements IWorkbenchWindo
         dataSource = dsRegistry.createDataSource(SAMPLE_DB1_ID, sqliteDriver, connectionInfo);
         dataSource.setSavePassword(true);
         dataSource.getNavigatorSettings().setShowSystemObjects(true);
-        dataSource.setName("DBeaver Sample Database (SQLite)");
+        dataSource.setName("NaviEaver Sample Database (SQLite)");
         try {
             dsRegistry.addDataSource(dataSource);
         } catch (DBException e) {

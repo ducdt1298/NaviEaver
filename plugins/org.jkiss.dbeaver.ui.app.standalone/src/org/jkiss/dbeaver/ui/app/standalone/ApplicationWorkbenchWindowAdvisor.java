@@ -28,6 +28,7 @@ import org.eclipse.swt.dnd.FileTransfer;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.*;
 import org.eclipse.ui.application.ActionBarAdvisor;
 import org.eclipse.ui.application.IActionBarConfigurer;
@@ -129,6 +130,16 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
 
     @Override
     public boolean preWindowShellClose() {
+        // NaviEaver: if auto-backup is scheduled and "minimize to tray" is on, hide the window to the
+        // system tray instead of exiting, so the in-app backup scheduler keeps running in the background.
+        BackgroundTrayManager trayManager = BackgroundTrayManager.getInstance();
+        if (trayManager.shouldHideToTray()) {
+            Shell shell = getWindowConfigurer().getWindow().getShell();
+            if (shell != null) {
+                trayManager.hideToTray(shell);
+                return false;
+            }
+        }
         return true;
     }
 
@@ -831,7 +842,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
 
     @NotNull
     protected String computeProductTitle() {
-        return "NaviEaver 0.0.2 (Powered by DBeaver)";
+        return "NaviEaver 0.0.3 (Powered by DBeaver)";
     }
 
 }

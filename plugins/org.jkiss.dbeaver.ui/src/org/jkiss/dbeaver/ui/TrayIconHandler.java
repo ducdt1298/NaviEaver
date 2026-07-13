@@ -38,8 +38,19 @@ public class TrayIconHandler {
     // AWT tray icon. SWT TrayItem do not support displayMessage function
     private TrayIcon trayItem;
 
+    // NaviEaver: optional "Exit" action, wired by the background-tray manager so the tray menu can
+    // fully quit the app when it is running in the background. When null, no Exit item is shown.
+    private Runnable exitAction;
+
     public static boolean isSupported() {
         return SystemTray.isSupported();
+    }
+
+    /**
+     * NaviEaver: sets the action invoked by the tray "Exit" menu item. Must be set before {@link #show()}.
+     */
+    public void setExitAction(Runnable exitAction) {
+        this.exitAction = exitAction;
     }
 
     public void show()
@@ -50,7 +61,7 @@ public class TrayIconHandler {
 
         Path logoFile;
         try {
-            logoFile = RuntimeUtils.getPlatformFile(UIIcon.DBEAVER_LOGO.getLocation());
+            logoFile = RuntimeUtils.getPlatformFile(UIIcon.NAVIEAVER_LOGO.getLocation());
         } catch (IOException e) {
             log.error(e);
             return;
@@ -59,9 +70,14 @@ public class TrayIconHandler {
         trayItem.setImageAutoSize(true);
         {
             PopupMenu popupMenu = new PopupMenu();
-            MenuItem showItem = new MenuItem("Show DBeaver");
+            MenuItem showItem = new MenuItem("Show NaviEaver");
             showItem.addActionListener(e -> showMainWindow());
             popupMenu.add(showItem);
+            if (exitAction != null) {
+                MenuItem exitItem = new MenuItem("Exit NaviEaver");
+                exitItem.addActionListener(e -> exitAction.run());
+                popupMenu.add(exitItem);
+            }
             trayItem.setPopupMenu(popupMenu);
         }
         trayItem.addActionListener(e -> {
@@ -93,6 +109,11 @@ public class TrayIconHandler {
         UIUtils.asyncExec(() -> {
             Shell activeShell = UIUtils.getActiveWorkbenchShell();
             if (activeShell != null){
+                // NaviEaver: when running in the background the shell is hidden (setVisible(false)),
+                // not just minimized — restore both cases.
+                if (!activeShell.isVisible()) {
+                    activeShell.setVisible(true);
+                }
                 if (activeShell.getMinimized()) {
                     activeShell.setMinimized(false);
                 }

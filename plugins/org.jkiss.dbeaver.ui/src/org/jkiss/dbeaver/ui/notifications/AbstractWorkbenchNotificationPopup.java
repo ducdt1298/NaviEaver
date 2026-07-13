@@ -33,7 +33,7 @@ public class AbstractWorkbenchNotificationPopup extends AbstractNotificationPopu
 
 	@Override
 	protected Image getPopupShellImage(int maximumHeight) {
-		return DBeaverIcons.getImage(UIIcon.DBEAVER_LOGO_SMALL);
+		return DBeaverIcons.getImage(UIIcon.NAVIEAVER_LOGO_SMALL);
 	}
 
 }
