@@ -467,6 +467,12 @@ public abstract class AbstractTextPanelEditor<EDITOR extends BaseTextEditor>
             viewerSettings = UIUtils.getSettingsSection(
                 DataEditorsActivator.getDefault().getDialogSettings(),
                 AbstractTextPanelEditor.class.getSimpleName());
+            // NaviEaver: pretty-print structured content (JSON, XML) in the value panel out of
+            // the box — that's the whole point of opening the panel on such a cell. Seeded only
+            // when the key was never written, so an explicit "Auto format" un-check sticks.
+            if (viewerSettings.get(PREF_TEXT_EDITOR_AUTO_FORMAT) == null) {
+                viewerSettings.put(PREF_TEXT_EDITOR_AUTO_FORMAT, true);
+            }
         }
         return viewerSettings;
     }

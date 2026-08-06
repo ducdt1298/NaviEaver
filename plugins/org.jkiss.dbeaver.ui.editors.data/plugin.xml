@@ -1380,6 +1380,21 @@
                      id="org.jkiss.dbeaver.resultset.toggleModeStatus"/>
         </menuContribution>
 
+        <!-- Value toggle button — opens/closes the cell value viewer panel on the right of the
+             grid. That panel is what renders a JSON/XML/text cell with syntax highlighting and
+             pretty-printing; without this button it was unreachable since the vertical
+             panel-switch column is hidden by default (resultset.show.panelSwitch). -->
+        <menuContribution allPopups="false" locationURI="toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl">
+            <command commandId="org.jkiss.dbeaver.core.resultset.grid.togglePanel"
+                     icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/value_panel.svg"
+                     label="Value"
+                     mode="FORCE_TEXT"
+                     style="toggle"
+                     id="org.jkiss.dbeaver.resultset.toggleValue">
+                <parameter name="panelId" value="value-view"/>
+            </command>
+        </menuContribution>
+
         <!-- DDL toggle button (Round 2 Phase 7) — opens/closes the DDL preview panel.
              Lives on a dedicated right-edge toolbar (status.ddl) instead of the main status
              toolbar so the user's eye lands on it at the far right of the bottom bar. -->

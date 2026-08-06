@@ -62,6 +62,8 @@ public class ValueViewerPanel extends ResultSetPanelBase implements DBPAdaptable
 
     public static final String PANEL_ID = "value-view";
 
+    private static final String DDL_PANEL_ID = "results-ddl";
+
     private static final String VALUE_VIEW_CONTROL_ID = "org.jkiss.dbeaver.ui.resultset.panel.valueView";
 
     private IResultSetPresentation presentation;
@@ -139,6 +141,13 @@ public class ValueViewerPanel extends ResultSetPanelBase implements DBPAdaptable
 
     @Override
     public void activatePanel() {
+        // Mirror of DDLPreviewPanel.activatePanel(): the two panels compete for the same
+        // right-hand strip, so opening one closes the other instead of stacking two tabs.
+        if (presentation != null && presentation.getController() instanceof ResultSetViewer rsv) {
+            if (rsv.isPanelVisible(DDL_PANEL_ID)) {
+                rsv.closePanel(DDL_PANEL_ID);
+            }
+        }
         refreshValue(false);
     }
 
