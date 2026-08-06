@@ -88,7 +88,7 @@ public final class DBeaverSplashHandler extends BasicSplashHandler {
             // wordmark so nothing overlaps the title.
             e.gc.setFont(boldFont);
             e.gc.setForeground(getForeground());
-            e.gc.drawText("Version 0.0.3", versionCoord.x, versionCoord.y, true);
+            e.gc.drawText("Version 0.0.4", versionCoord.x, versionCoord.y, true);
             e.gc.setFont(normalFont);
             e.gc.drawText("Based on DBeaver " + GeneralUtils.getPlainVersion() + " — Customized by ducdt1298",
                 versionCoord.x, versionCoord.y + versionInfoSize + 4, true);
