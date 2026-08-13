@@ -43,6 +43,22 @@ The shell script invokes `dbeaver-common\mvnw.cmd clean package -Pproduct-dbeave
 
 Tycho is incremental for unchanged bundles only across module-level cache; `clean package` from a cold state takes ~15–30 min on first run (P2 + Maven dependency downloads), and ~2 min for warm rebuilds of a single bundle group.
 
+#### The two helper repos must be pinned — `tools/build.cmd` clones the wrong thing
+
+`tools/build.cmd` does a plain `git clone` of `dbeaver-common` and `dbeaver-jdbc-libsql`, which lands on **`devel` HEAD**. Upstream `devel` has moved past the 26.1.0 snapshot this fork is frozen at, so a fresh clone fails the build twice over:
+
+1. **Parent POM.** The root [pom.xml](pom.xml) requires `com.dbeaver.common:com.dbeaver.common.main:2.7.0-SNAPSHOT`; `devel` is already on `2.8.0-SNAPSHOT` → *"Non-resolvable parent POM … 'parent.relativePath' points at wrong local POM"*.
+2. **API drift within the same version.** Pinning to the *newest* `2.7.0-SNAPSHOT` commit is still wrong: `org.jkiss.utils.rest.RestServer` lost its type parameter on 2026-05-27, but [ApplicationInstanceServer.java](plugins/org.jkiss.dbeaver.model.cli/src/org/jkiss/dbeaver/model/cli/ApplicationInstanceServer.java) still uses `RestServer<T>` → *"type RestServer does not take parameters"*.
+
+Working combination (verified building 26.1.0 / NaviEaver 0.0.5):
+
+| Repo | Commit | Date | Why |
+|---|---|---|---|
+| `dbeaver-common` | `f6fc9d3` | 2026-05-25 | commit *"dbeaver/pro#9401 26.1.1 version bump"* — `2.7.0-SNAPSHOT` **and** still has `RestServer<T>` |
+| `dbeaver-jdbc-libsql` | `80991e1` | 2026-05-25 | same era, parent `2.7.0-SNAPSHOT`, own version `1.0.7-SNAPSHOT` |
+
+Both are cloned `--depth 1` by default, so `git fetch --unshallow` first, then `git checkout <sha>`. To re-derive the pin after an upstream sync: find the last `dbeaver-common` commit whose root pom matches the parent version the root pom asks for **and** whose API still matches (`git log -S'class RestServer<' -- '*rest/RestServer.java'` is the quickest tell).
+
 Build logs land in `C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
 
 ### Running the build so the user can watch it live
@@ -87,6 +103,8 @@ Copy-Item -Path $src -Destination $dst -Recurse
 ```
 
 Running the launcher without `navieaver\jre\bin\javaw.exe` present gives the dialog *"A Java Runtime Environment (JRE) or Java Development Kit (JDK) must be available in order to run DBeaver."* and exits. Re-copy after every `clean package` since `product/community/target` is wiped each build.
+
+If DBeaver is **not** installed on the machine, copy the portable build JDK from `C:\Users\duc01\.jdk-build-temp\jdk-21*` as `navieaver\jre` instead — a JDK contains `bin\javaw.exe` and works fine as the bundled runtime (it just makes the distribution larger: the 0.0.5 zip came out at ~279 MB).
 
 **3. Verify (optional).** `tools/capture-window.ps1` screenshots the currently focused NaviEaver window to `C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\navieaver-window.png` — useful for visually confirming UI changes after a build.
 
