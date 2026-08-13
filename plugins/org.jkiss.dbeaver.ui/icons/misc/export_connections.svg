@@ -1,0 +1,19 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#0c8478"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <!-- database cylinder (left): the connection being exported -->
+  <ellipse cx="7" cy="4" rx="5" ry="2" />
+  <path d="M2 4v13c0 1.1 2.2 2 5 2s5-.9 5-2v-4" />
+  <path d="M2 10.5c0 1.1 2.2 2 5 2" />
+  <!-- arrow out to a file (right): packed into a portable archive -->
+  <path d="M13 8.5h8" />
+  <path d="M18 5.5l3 3-3 3" />
+</svg>

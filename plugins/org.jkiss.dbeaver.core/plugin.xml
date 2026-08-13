@@ -83,6 +83,9 @@
 
         <command id="org.jkiss.dbeaver.core.autoBackup" name="Scheduled Backup..." description="Schedule a periodic backup for this database" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.core.scheduledBackups" name="Scheduled Backups..." description="Manage scheduled backups and restore dump files" categoryId="org.jkiss.dbeaver.core.database"/>
+        <!-- NaviEaver: portable connection archive -->
+        <command id="org.jkiss.dbeaver.core.exportConnections" name="Export Connections..." description="Export connections with their credentials into a passphrase-protected file" categoryId="org.jkiss.dbeaver.core.database"/>
+        <command id="org.jkiss.dbeaver.core.importConnections" name="Import Connections..." description="Import connections from a passphrase-protected NaviEaver connection file" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.core.connect" name="%command.org.jkiss.dbeaver.core.connect.name" description="%command.org.jkiss.dbeaver.core.connect.description" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.core.disconnect" name="%command.org.jkiss.dbeaver.core.disconnect.name" description="%command.org.jkiss.dbeaver.core.disconnect.description" categoryId="org.jkiss.dbeaver.core.database"/>
         <command id="org.jkiss.dbeaver.folder.disconnect" name="%command.org.jkiss.dbeaver.core.disconnect.name" description="%command.org.jkiss.dbeaver.core.disconnect.description" categoryId="org.jkiss.dbeaver.core.database"/>
@@ -192,6 +195,9 @@
     <extension point="org.eclipse.ui.handlers">
         <handler commandId="org.jkiss.dbeaver.core.autoBackup" class="org.jkiss.dbeaver.ui.actions.backup.AutoBackupHandler"/>
         <handler commandId="org.jkiss.dbeaver.core.scheduledBackups" class="org.jkiss.dbeaver.ui.actions.backup.ScheduledBackupsHandler"/>
+        <!-- NaviEaver: portable connection archive -->
+        <handler commandId="org.jkiss.dbeaver.core.exportConnections" class="org.jkiss.dbeaver.ui.actions.conntransfer.ExportConnectionsHandler"/>
+        <handler commandId="org.jkiss.dbeaver.core.importConnections" class="org.jkiss.dbeaver.ui.actions.conntransfer.ImportConnectionsHandler"/>
         <handler commandId="org.jkiss.dbeaver.core.eula.showPopup" class="org.jkiss.dbeaver.ui.eula.EULAHandler"/>
         <handler commandId="org.jkiss.dbeaver.core.new.connection" class="org.jkiss.dbeaver.ui.actions.datasource.DataSourceCreateHandler">
             <enabledWhen>
@@ -492,6 +498,9 @@
                 </command>
                 <!-- NaviEaver: Scheduled Backups management -->
                 <command commandId="org.jkiss.dbeaver.core.scheduledBackups" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/scheduled_backup.svg"/>
+                <!-- NaviEaver: portable connection archive -->
+                <command commandId="org.jkiss.dbeaver.core.exportConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/export_connections.svg"/>
+                <command commandId="org.jkiss.dbeaver.core.importConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/import_connections.svg"/>
 
                 <separator name="additions" visible="false"/>
             </menu>
@@ -676,6 +685,17 @@
             </command>
             <command commandId="org.jkiss.dbeaver.folder.disconnect">
                 <visibleWhen checkEnabled="true"/>
+            </command>
+            <!-- NaviEaver: export the selected connection(s) into a portable, passphrase-protected file -->
+            <command commandId="org.jkiss.dbeaver.core.exportConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/export_connections.svg">
+                <visibleWhen>
+                    <with variable="selection">
+                        <count value="+"/>
+                        <iterate operator="and">
+                            <instanceof value="org.jkiss.dbeaver.model.navigator.DBNDataSource"/>
+                        </iterate>
+                    </with>
+                </visibleWhen>
             </command>
         </menuContribution>
 
@@ -1004,6 +1024,17 @@
 
     <extension point="org.eclipse.ui.exportWizards">
         <category id="org.jkiss.dbeaver.core.export.resources" name="%category.org.jkiss.dbeaver.core.export.resources.name"/>
+        <!-- NaviEaver: portable connection archive -->
+        <wizard
+             category="org.jkiss.dbeaver.core.export.resources"
+             class="org.jkiss.dbeaver.ui.actions.conntransfer.ExportConnectionsWizard"
+             icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/export_connections.svg"
+             id="org.jkiss.dbeaver.core.wizard.export.connections"
+             name="Connections">
+           <description>
+               Export connections with their credentials into a passphrase-protected file
+           </description>
+        </wizard>
         <wizard
              category="org.jkiss.dbeaver.core.export.resources"
              class="org.jkiss.dbeaver.tools.project.ProjectExportWizard"
@@ -1039,6 +1070,17 @@
 
     <extension point="org.eclipse.ui.importWizards">
         <category id="org.jkiss.dbeaver.core.import.resources" name="%category.org.jkiss.dbeaver.core.import.resources.name"/>
+        <!-- NaviEaver: portable connection archive -->
+        <wizard
+            category="org.jkiss.dbeaver.core.import.resources"
+            class="org.jkiss.dbeaver.ui.actions.conntransfer.ImportConnectionsWizard"
+            icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/import_connections.svg"
+            id="org.jkiss.dbeaver.core.wizard.import.connections"
+            name="Connections">
+            <description>
+                Import connections from a passphrase-protected NaviEaver connection file
+            </description>
+        </wizard>
         <wizard
             category="org.jkiss.dbeaver.core.import.resources"
             class="org.jkiss.dbeaver.tools.project.ProjectImportWizard"
