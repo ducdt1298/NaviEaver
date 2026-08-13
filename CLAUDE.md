@@ -31,10 +31,10 @@ To build a subset, invoke the wrapper directly against a specific module pom (e.
 
 Tycho needs a JDK (not just a JRE) — it invokes `javac` directly. The bundled DBeaver JRE under `C:\Users\duc01\AppData\Local\DBeaver\jre` is JRE-only and fails the build with `No compiler is provided in this environment`.
 
-A portable Temurin JDK 21 is set up at `C:\Users\duc01\.jdk-build-temp\jdk-21.0.11+10` (download zip from `https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse`, extract there). Build from a normal cmd shell:
+A portable Temurin JDK 21 is set up under `C:\Users\duc01\.jdk-build-temp\` (download zip from `https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse`, extract there). The exact folder is whatever that URL currently resolves to — **glob it, don't hard-code it** (`jdk-21.0.11+10` originally, `jdk-21.0.12+8` after a later re-download). Build from a normal cmd shell:
 
 ```cmd
-set "JAVA_HOME=C:\Users\duc01\.jdk-build-temp\jdk-21.0.11+10"
+set "JAVA_HOME=C:\Users\duc01\.jdk-build-temp\jdk-21.0.12+8"
 set "PATH=%JAVA_HOME%\bin;%PATH%"
 tools\build.cmd
 ```
