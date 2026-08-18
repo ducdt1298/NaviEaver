@@ -37,6 +37,10 @@ public class UIIcon {
     public static final DBIcon SEPARATOR_H = new DBIcon("separator_h", "misc/separator_h.png"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon DOTS_BUTTON = new DBIcon("dots_button", "misc/dots_button.svg"); //$NON-NLS-1$ //$NON-NLS-2$
 
+    // NaviEaver: portable connection archive (*.nvconn) export/import
+    public static final DBIcon CONNECTIONS_IMPORT = new DBIcon("connections_import", "misc/import_connections.svg"); //$NON-NLS-1$ //$NON-NLS-2$
+    public static final DBIcon CONNECTIONS_EXPORT = new DBIcon("connections_export", "misc/export_connections.svg"); //$NON-NLS-1$ //$NON-NLS-2$
+
     public static final DBIcon LOADING0 = new DBIcon("loading0", "animation/loading00.svg"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon LOADING1 = new DBIcon("loading1", "animation/loading01.svg"); //$NON-NLS-1$ //$NON-NLS-2$
     public static final DBIcon LOADING2 = new DBIcon("loading2", "animation/loading02.svg"); //$NON-NLS-1$ //$NON-NLS-2$

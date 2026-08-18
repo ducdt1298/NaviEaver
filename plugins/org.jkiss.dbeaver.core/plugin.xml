@@ -458,6 +458,9 @@
                 <command commandId="org.jkiss.dbeaver.core.new.connection.from.url">
                     <visibleWhen checkEnabled="true"><test property="org.jkiss.dbeaver.core.global.ui.canCreateConnection"/></visibleWhen>
                 </command>
+                <!-- NaviEaver: portable connection archive - kept next to the other "create a connection" entries -->
+                <command commandId="org.jkiss.dbeaver.core.importConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/import_connections.svg"/>
+                <command commandId="org.jkiss.dbeaver.core.exportConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/export_connections.svg"/>
                 <command commandId="org.jkiss.dbeaver.core.driver.manager">
                     <visibleWhen checkEnabled="true"/>
                 </command>
@@ -498,9 +501,6 @@
                 </command>
                 <!-- NaviEaver: Scheduled Backups management -->
                 <command commandId="org.jkiss.dbeaver.core.scheduledBackups" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/scheduled_backup.svg"/>
-                <!-- NaviEaver: portable connection archive -->
-                <command commandId="org.jkiss.dbeaver.core.exportConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/export_connections.svg"/>
-                <command commandId="org.jkiss.dbeaver.core.importConnections" icon="platform:/plugin/org.jkiss.dbeaver.ui/icons/misc/import_connections.svg"/>
 
                 <separator name="additions" visible="false"/>
             </menu>

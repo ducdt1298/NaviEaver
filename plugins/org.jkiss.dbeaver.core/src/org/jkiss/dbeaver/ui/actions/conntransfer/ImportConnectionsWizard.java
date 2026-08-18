@@ -24,6 +24,8 @@ import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.model.app.DBPProject;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
+import org.jkiss.dbeaver.ui.DBeaverIcons;
+import org.jkiss.dbeaver.ui.UIIcon;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.navigator.NavigatorUtils;
 
@@ -53,6 +55,7 @@ public class ImportConnectionsWizard extends Wizard implements IImportWizard {
     public void init(IWorkbench workbench, IStructuredSelection selection) {
         setWindowTitle("Import Connections");
         setNeedsProgressMonitor(true);
+        setDefaultPageImageDescriptor(DBeaverIcons.getImageDescriptor(UIIcon.CONNECTIONS_IMPORT));
         if (initialProject == null) {
             initialProject = NavigatorUtils.getSelectedProject();
         }

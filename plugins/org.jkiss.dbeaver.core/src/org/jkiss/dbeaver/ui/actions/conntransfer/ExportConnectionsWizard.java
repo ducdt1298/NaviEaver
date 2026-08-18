@@ -26,6 +26,8 @@ import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.model.app.DBPProject;
 import org.jkiss.dbeaver.model.navigator.DBNDatabaseNode;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
+import org.jkiss.dbeaver.ui.DBeaverIcons;
+import org.jkiss.dbeaver.ui.UIIcon;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.navigator.NavigatorUtils;
 
@@ -63,6 +65,7 @@ public class ExportConnectionsWizard extends Wizard implements IExportWizard {
     public void init(IWorkbench workbench, IStructuredSelection selection) {
         setWindowTitle("Export Connections");
         setNeedsProgressMonitor(true);
+        setDefaultPageImageDescriptor(DBeaverIcons.getImageDescriptor(UIIcon.CONNECTIONS_EXPORT));
         if (initialSelection.isEmpty() && selection != null) {
             for (Object element : selection.toList()) {
                 if (element instanceof DBNDatabaseNode dbNode) {

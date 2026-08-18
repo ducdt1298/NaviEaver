@@ -160,6 +160,9 @@ public class CoreMessages extends NLS {
     public static String dialog_new_connection_wizard_start_description;
     public static String dialog_new_connection_wizard_start_title;
     public static String dialog_new_connection_wizard_title;
+    // NaviEaver: portable connection archive shortcut on the driver selection page
+    public static String dialog_new_connection_wizard_import_connections;
+    public static String dialog_new_connection_wizard_import_connections_tip;
 
     public static String dialog_project_export_wizard_main_page;
     public static String dialog_project_export_wizard_monitor_collect_info;

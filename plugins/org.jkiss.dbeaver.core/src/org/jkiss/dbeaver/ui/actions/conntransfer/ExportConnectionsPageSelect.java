@@ -1,6 +1,6 @@
 /*
  * DBeaver - Universal Database Manager
- * Copyright (C) 2010-2026 DBeaver Corp and others
+ * Copyright (C) 2010-2025 DBeaver Corp and others
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,16 +16,24 @@
  */
 package org.jkiss.dbeaver.ui.actions.conntransfer;
 
+import org.eclipse.jface.dialogs.IMessageProvider;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
-import org.eclipse.swt.widgets.Combo;
+import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Combo;
+import org.eclipse.swt.widgets.Group;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Table;
+import org.eclipse.swt.widgets.TableColumn;
 import org.eclipse.swt.widgets.TableItem;
+import org.eclipse.swt.widgets.Text;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
+import org.jkiss.dbeaver.model.DBIcon;
 import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.model.DBPDataSourceFolder;
 import org.jkiss.dbeaver.model.app.DBPProject;
@@ -39,20 +47,43 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
-/**
- * NaviEaver: first page of the export wizard - pick the project and the connections to export, and review
- * the key/certificate files that will travel inside the archive.
- */
 public class ExportConnectionsPageSelect extends ActiveWizardPage<ExportConnectionsWizard> {
+
+    /**
+     * Both tables hold values that can be arbitrarily long (a JDBC URL, an absolute path to a key file).
+     * {@link UIUtils#packColumns} only shrinks columns once the table has a size, which it has not while the
+     * page is being built - so without an explicit budget the packed columns decide the wizard width.
+     */
+    private static final int TABLE_WIDTH_CHARS = 52;
+    private static final int MAX_COLUMN_WIDTH_CHARS = 18;
+
+    /**
+     * The check state lives here rather than on the {@link TableItem} - the table is rebuilt whenever the
+     * filter changes, and a connection hidden by the filter must keep whatever the user decided about it.
+     */
+    private static final class Entry {
+        private final DBPDataSourceContainer dataSource;
+        private boolean checked;
+
+        private Entry(@NotNull DBPDataSourceContainer dataSource, boolean checked) {
+            this.dataSource = dataSource;
+            this.checked = checked;
+        }
+    }
 
     private final List<DBPProject> projects = new ArrayList<>();
     private final Set<DBPDataSourceContainer> initialSelection;
+    private final List<Entry> entries = new ArrayList<>();
 
     private DBPProject selectedProject;
     private Combo projectCombo;
+    private Text filterText;
     private Table connectionTable;
+    private Label counterLabel;
+    private Group filesGroup;
     private Table filesTable;
 
     protected ExportConnectionsPageSelect(@Nullable DBPProject initialProject, @NotNull Set<DBPDataSourceContainer> initialSelection) {
@@ -68,9 +99,22 @@ public class ExportConnectionsPageSelect extends ActiveWizardPage<ExportConnecti
         Composite composite = UIUtils.createComposite(parent, 1);
         composite.setLayoutData(new GridData(GridData.FILL_BOTH));
 
-        Composite projectPanel = UIUtils.createComposite(composite, 2);
-        projectPanel.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-        projectCombo = UIUtils.createLabelCombo(projectPanel, "Project", SWT.DROP_DOWN | SWT.READ_ONLY);
+        createHeader(composite);
+        createConnectionTable(composite);
+        createSelectionBar(composite);
+        createFilesGroup(composite);
+
+        loadConnections();
+
+        setControl(composite);
+    }
+
+    /** Project picker on the left, filter box on the right - both narrow the list below. */
+    private void createHeader(@NotNull Composite parent) {
+        Composite header = UIUtils.createComposite(parent, 3);
+        header.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+
+        projectCombo = UIUtils.createLabelCombo(header, "Project", SWT.DROP_DOWN | SWT.READ_ONLY);
         for (DBPProject project : DBWorkbench.getPlatform().getWorkspace().getProjects()) {
             if (project.isOpen() && project.getDataSourceRegistry() != null) {
                 projects.add(project);
@@ -92,12 +136,21 @@ public class ExportConnectionsPageSelect extends ActiveWizardPage<ExportConnecti
             }
         });
 
-        UIUtils.createControlLabel(composite, "Connections");
-        connectionTable = new Table(composite, SWT.BORDER | SWT.CHECK | SWT.MULTI | SWT.FULL_SELECTION);
+        filterText = new Text(header, SWT.BORDER | SWT.SEARCH | SWT.ICON_SEARCH | SWT.ICON_CANCEL);
+        filterText.setMessage("Filter by name, driver or address");
+        GridData filterGd = new GridData(GridData.HORIZONTAL_ALIGN_END);
+        filterGd.widthHint = UIUtils.getFontHeight(filterText) * 22;
+        filterText.setLayoutData(filterGd);
+        filterText.addModifyListener(e -> refreshTable());
+    }
+
+    private void createConnectionTable(@NotNull Composite parent) {
+        connectionTable = new Table(parent, SWT.BORDER | SWT.CHECK | SWT.MULTI | SWT.FULL_SELECTION);
         connectionTable.setHeaderVisible(true);
         connectionTable.setLinesVisible(true);
         GridData gd = new GridData(GridData.FILL_BOTH);
         gd.heightHint = UIUtils.getFontHeight(connectionTable) * 12;
+        gd.widthHint = UIUtils.getFontHeight(connectionTable) * TABLE_WIDTH_CHARS;
         connectionTable.setLayoutData(gd);
         UIUtils.createTableColumn(connectionTable, SWT.LEFT, "Name");
         UIUtils.createTableColumn(connectionTable, SWT.LEFT, "Driver");
@@ -107,106 +160,236 @@ public class ExportConnectionsPageSelect extends ActiveWizardPage<ExportConnecti
         connectionTable.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
-                if (e.detail == SWT.CHECK) {
-                    refreshFiles();
-                    updatePageCompletion();
+                if (e.detail == SWT.CHECK && e.item instanceof TableItem item && item.getData() instanceof Entry entry) {
+                    entry.checked = item.getChecked();
+                    onSelectionChanged();
                 }
             }
         });
+        // A double click is a faster way to flip a row than hitting the small checkbox
+        connectionTable.addListener(SWT.MouseDoubleClick, event -> {
+            TableItem item = connectionTable.getItem(new Point(event.x, event.y));
+            if (item != null && item.getData() instanceof Entry entry) {
+                entry.checked = !entry.checked;
+                item.setChecked(entry.checked);
+                onSelectionChanged();
+            }
+        });
+    }
 
-        Composite buttonsPanel = UIUtils.createComposite(composite, 2);
-        UIUtils.createDialogButton(buttonsPanel, "Select all", new SelectionAdapter() {
+    /** Select all / Deselect all on the left, "N of M selected" on the right. */
+    private void createSelectionBar(@NotNull Composite parent) {
+        Composite bar = UIUtils.createComposite(parent, 3);
+        bar.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+
+        UIUtils.createDialogButton(bar, "Select all", new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 setAllChecked(true);
             }
         });
-        UIUtils.createDialogButton(buttonsPanel, "Deselect all", new SelectionAdapter() {
+        UIUtils.createDialogButton(bar, "Deselect all", new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
                 setAllChecked(false);
             }
         });
 
-        UIUtils.createControlLabel(composite, "Key and certificate files referenced by these connections");
-        filesTable = new Table(composite, SWT.BORDER | SWT.FULL_SELECTION);
+        counterLabel = new Label(bar, SWT.RIGHT);
+        counterLabel.setLayoutData(new GridData(GridData.FILL_HORIZONTAL | GridData.VERTICAL_ALIGN_CENTER));
+    }
+
+    /**
+     * Key and certificate files are an exception, not the rule - the whole group stays out of the layout
+     * until the current selection actually references one.
+     */
+    private void createFilesGroup(@NotNull Composite parent) {
+        filesGroup = new Group(parent, SWT.NONE);
+        filesGroup.setText("Key and certificate files");
+        GridLayout groupLayout = new GridLayout(1, false);
+        groupLayout.marginWidth = 8;
+        groupLayout.marginHeight = 6;
+        filesGroup.setLayout(groupLayout);
+        filesGroup.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+
+        filesTable = new Table(filesGroup, SWT.BORDER | SWT.FULL_SELECTION);
         filesTable.setHeaderVisible(true);
         filesTable.setLinesVisible(true);
         GridData filesGd = new GridData(GridData.FILL_HORIZONTAL);
-        filesGd.heightHint = UIUtils.getFontHeight(filesTable) * 6;
+        filesGd.heightHint = UIUtils.getFontHeight(filesTable) * 5;
+        filesGd.widthHint = UIUtils.getFontHeight(filesTable) * TABLE_WIDTH_CHARS;
         filesTable.setLayoutData(filesGd);
         UIUtils.createTableColumn(filesTable, SWT.LEFT, "Connection");
         UIUtils.createTableColumn(filesTable, SWT.LEFT, "File type");
         UIUtils.createTableColumn(filesTable, SWT.LEFT, "Path");
         UIUtils.createTableColumn(filesTable, SWT.LEFT, "Status");
-
-        loadConnections();
-
-        setControl(composite);
-    }
-
-    private void setAllChecked(boolean checked) {
-        for (TableItem item : connectionTable.getItems()) {
-            item.setChecked(checked);
-        }
-        refreshFiles();
-        updatePageCompletion();
     }
 
     private void loadConnections() {
-        connectionTable.removeAll();
-        if (selectedProject == null || selectedProject.getDataSourceRegistry() == null) {
-            refreshFiles();
-            updatePageCompletion();
+        entries.clear();
+        if (selectedProject != null && selectedProject.getDataSourceRegistry() != null) {
+            List<DBPDataSourceContainer> dataSources =
+                new ArrayList<>(selectedProject.getDataSourceRegistry().getDataSources());
+            dataSources.sort(Comparator.comparing(DBPDataSourceContainer::getName, String.CASE_INSENSITIVE_ORDER));
+            for (DBPDataSourceContainer dataSource : dataSources) {
+                if (dataSource.isTemporary()) {
+                    continue;
+                }
+                // Nothing is pre-checked unless it was selected in the navigator - exporting credentials must
+                // always be a deliberate choice
+                entries.add(new Entry(dataSource, initialSelection.contains(dataSource)));
+            }
+        }
+        refreshTable();
+    }
+
+    /** Rebuilds the visible rows from {@link #entries}, honouring the filter box. */
+    private void refreshTable() {
+        if (connectionTable == null) {
             return;
         }
-        List<DBPDataSourceContainer> dataSources =
-            new ArrayList<>(selectedProject.getDataSourceRegistry().getDataSources());
-        dataSources.sort(Comparator.comparing(DBPDataSourceContainer::getName, String.CASE_INSENSITIVE_ORDER));
-        for (DBPDataSourceContainer dataSource : dataSources) {
-            if (dataSource.isTemporary()) {
-                continue;
+        String filter = filterText == null ? "" : filterText.getText().trim().toLowerCase(Locale.ROOT);
+        connectionTable.setRedraw(false);
+        try {
+            connectionTable.removeAll();
+            for (Entry entry : entries) {
+                if (!matches(entry, filter)) {
+                    continue;
+                }
+                DBPDataSourceContainer dataSource = entry.dataSource;
+                TableItem item = new TableItem(connectionTable, SWT.NONE);
+                item.setImage(0, DBeaverIcons.getImage(dataSource.getDriver().getIcon()));
+                item.setText(0, dataSource.getName());
+                item.setText(1, dataSource.getDriver().getName());
+                item.setText(2, getAddress(dataSource));
+                DBPDataSourceFolder folder = dataSource.getFolder();
+                item.setText(3, folder == null ? "" : folder.getFolderPath());
+                if (dataSource.isSavePassword()) {
+                    item.setText(4, "Saved - included");
+                    item.setImage(4, DBeaverIcons.getImage(DBIcon.SMALL_INFO));
+                } else {
+                    item.setText(4, "Not saved - not included");
+                    item.setImage(4, DBeaverIcons.getImage(DBIcon.SMALL_WARNING));
+                }
+                item.setData(entry);
+                item.setChecked(entry.checked);
             }
-            TableItem item = new TableItem(connectionTable, SWT.NONE);
-            item.setImage(0, DBeaverIcons.getImage(dataSource.getDriver().getIcon()));
-            item.setText(0, dataSource.getName());
-            item.setText(1, dataSource.getDriver().getName());
-            item.setText(2, getAddress(dataSource));
-            DBPDataSourceFolder folder = dataSource.getFolder();
-            item.setText(3, folder == null ? "" : folder.getFolderPath());
-            item.setText(4, dataSource.isSavePassword() ? "Saved - included" : "Not saved - not included");
-            item.setData(dataSource);
-            // Nothing is pre-checked unless it was selected in the navigator - exporting credentials must
-            // always be a deliberate choice
-            item.setChecked(initialSelection.contains(dataSource));
+            packColumns(connectionTable);
+        } finally {
+            connectionTable.setRedraw(true);
         }
-        UIUtils.packColumns(connectionTable);
+        onSelectionChanged();
+    }
+
+    private static boolean matches(@NotNull Entry entry, @NotNull String filter) {
+        if (filter.isEmpty()) {
+            return true;
+        }
+        DBPDataSourceContainer dataSource = entry.dataSource;
+        return contains(dataSource.getName(), filter)
+            || contains(dataSource.getDriver().getName(), filter)
+            || contains(getAddress(dataSource), filter);
+    }
+
+    private static boolean contains(@Nullable String value, @NotNull String filter) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(filter);
+    }
+
+    private void setAllChecked(boolean checked) {
+        // Only what the filter currently shows - "select all" over hidden rows would be a nasty surprise
+        for (TableItem item : connectionTable.getItems()) {
+            item.setChecked(checked);
+            if (item.getData() instanceof Entry entry) {
+                entry.checked = checked;
+            }
+        }
+        onSelectionChanged();
+    }
+
+    private void onSelectionChanged() {
+        updateCounter();
         refreshFiles();
         updatePageCompletion();
+    }
+
+    private void updateCounter() {
+        if (counterLabel == null || counterLabel.isDisposed()) {
+            return;
+        }
+        int selected = getSelectedDataSources().size();
+        int total = entries.size();
+        int shown = connectionTable.getItemCount();
+        String text = selected + " of " + total + " selected";
+        if (shown < total) {
+            text += "  (" + shown + " shown)";
+        }
+        counterLabel.setText(text);
+        counterLabel.getParent().layout();
     }
 
     private void refreshFiles() {
         if (filesTable == null) {
             return;
         }
-        filesTable.removeAll();
         Collection<ConnectionExportProcessor.ReferencedFile> files =
             ConnectionExportProcessor.scanReferencedFiles(getSelectedDataSources());
+
+        filesTable.removeAll();
         for (ConnectionExportProcessor.ReferencedFile file : files) {
             TableItem item = new TableItem(filesTable, SWT.NONE);
             item.setText(0, file.connectionName());
             item.setText(1, file.label());
             item.setText(2, file.filePath());
             item.setText(3, file.status().getTitle());
+            item.setImage(3, DBeaverIcons.getImage(
+                file.status() == ConnectionExportProcessor.FileStatus.EMBEDDED
+                    ? DBIcon.SMALL_INFO
+                    : DBIcon.SMALL_WARNING));
         }
-        if (files.isEmpty()) {
-            TableItem item = new TableItem(filesTable, SWT.NONE);
-            item.setText(0, "");
-            item.setText(1, "");
-            item.setText(2, "");
-            item.setText(3, "No key or certificate files referenced");
+        packColumns(filesTable);
+
+        filesGroup.setText("Key and certificate files (" + files.size() + ")");
+        setGroupVisible(!files.isEmpty());
+        warnAboutFiles(files);
+    }
+
+    private void setGroupVisible(boolean visible) {
+        GridData gd = (GridData) filesGroup.getLayoutData();
+        if (gd.exclude == !visible) {
+            // Already in the requested state - laying out again would just flicker
+            return;
         }
-        UIUtils.packColumns(filesTable);
+        gd.exclude = !visible;
+        filesGroup.setVisible(visible);
+        filesGroup.getParent().layout(true, true);
+    }
+
+    /** A file that cannot travel with the archive is the one thing on this page worth a header message. */
+    private void warnAboutFiles(@NotNull Collection<ConnectionExportProcessor.ReferencedFile> files) {
+        List<String> problems = new ArrayList<>();
+        for (ConnectionExportProcessor.ReferencedFile file : files) {
+            if (file.status() != ConnectionExportProcessor.FileStatus.EMBEDDED) {
+                problems.add(file.connectionName() + " - " + file.label());
+            }
+        }
+        if (problems.isEmpty()) {
+            setMessage(null);
+        } else {
+            setMessage(
+                problems.size() + " referenced file(s) will not travel with the archive - see the list below",
+                IMessageProvider.WARNING);
+        }
+    }
+
+    /** Packs to content, then caps whatever grew past its share so one long value cannot widen the dialog. */
+    private static void packColumns(@NotNull Table table) {
+        UIUtils.packColumns(table);
+        int maxWidth = UIUtils.getFontHeight(table) * MAX_COLUMN_WIDTH_CHARS;
+        for (TableColumn column : table.getColumns()) {
+            if (column.getWidth() > maxWidth) {
+                column.setWidth(maxWidth);
+            }
+        }
     }
 
     @NotNull
@@ -222,12 +405,9 @@ public class ExportConnectionsPageSelect extends ActiveWizardPage<ExportConnecti
     @NotNull
     public List<DBPDataSourceContainer> getSelectedDataSources() {
         List<DBPDataSourceContainer> result = new ArrayList<>();
-        if (connectionTable == null) {
-            return result;
-        }
-        for (TableItem item : connectionTable.getItems()) {
-            if (item.getChecked() && item.getData() instanceof DBPDataSourceContainer dataSource) {
-                result.add(dataSource);
+        for (Entry entry : entries) {
+            if (entry.checked) {
+                result.add(entry.dataSource);
             }
         }
         return result;

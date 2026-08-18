@@ -26,6 +26,7 @@ import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.jface.util.PropertyChangeEvent;
 import org.eclipse.jface.wizard.IWizardPage;
+import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.osgi.util.NLS;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.*;
@@ -37,6 +38,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.swt.widgets.ToolItem;
+import org.eclipse.ui.PlatformUI;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBeaverPreferences;
@@ -63,6 +65,7 @@ import org.jkiss.dbeaver.registry.network.NetworkHandlerDescriptor;
 import org.jkiss.dbeaver.registry.network.NetworkHandlerRegistry;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.ui.*;
+import org.jkiss.dbeaver.ui.actions.conntransfer.ImportConnectionsWizard;
 import org.jkiss.dbeaver.ui.dialogs.ActiveWizardPage;
 import org.jkiss.dbeaver.ui.dialogs.ConfirmationDialog;
 import org.jkiss.dbeaver.ui.dialogs.MessageBoxBuilder;
@@ -291,6 +294,12 @@ class ConnectionPageSettings extends ActiveWizardPage<ConnectionWizard> implemen
                 var toolBar = new ToolBar(toolBarComposite, SWT.FLAT | SWT.RIGHT);
                 handlerItem = createHandlerItem(toolBar, allPages);
                 profileItem = createProfileItem(toolBar);
+                if (wizard.isNew()) {
+                    // NaviEaver: only worth offering while a connection is being created - separated from the
+                    // network tools next to it, because it abandons this connection rather than configuring it
+                    new ToolItem(toolBar, SWT.SEPARATOR);
+                    createImportConnectionsItem(toolBar);
+                }
                 tabFolder.setTopRight(toolBarComposite, SWT.RIGHT);
                 UIStyles.fixToolBarForeground(toolBar);
 
@@ -362,6 +371,27 @@ class ConnectionPageSettings extends ActiveWizardPage<ConnectionWizard> implemen
     }
 
     @NotNull
+    /**
+     * NaviEaver: a shortcut to the portable connection archive. Whatever is in the archive already carries a
+     * driver and its settings, so a successful import makes the wizard that hosts this page redundant.
+     */
+    private ToolItem createImportConnectionsItem(@NotNull ToolBar toolBar) {
+        var toolItem = new ToolItem(toolBar, SWT.PUSH);
+        toolItem.setText(CoreMessages.dialog_new_connection_wizard_import_connections);
+        toolItem.setToolTipText(CoreMessages.dialog_new_connection_wizard_import_connections_tip);
+        toolItem.setImage(DBeaverIcons.getImage(UIIcon.CONNECTIONS_IMPORT));
+        toolItem.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> {
+            ImportConnectionsWizard importWizard = new ImportConnectionsWizard(getWizard().getSelectedProject());
+            importWizard.init(PlatformUI.getWorkbench(), null);
+            if (new WizardDialog(getShell(), importWizard).open() == IDialogConstants.OK_ID
+                && getContainer() instanceof Dialog dialog
+            ) {
+                UIUtils.asyncExec(dialog::close);
+            }
+        }));
+        return toolItem;
+    }
+
     private ToolItem createHandlerItem(@NotNull ToolBar toolBar, @NotNull List<IDialogPage> pages) {
         var handlerManager = new MenuManager();
         handlerManager.setRemoveAllWhenShown(true);
