@@ -65,7 +65,7 @@ public class AIPromptUtils {
                 lines.add("Server version: " + dsInfo.getDatabaseProductName() + " " + dsInfo.getDatabaseVersion());
             }
             if (dataSource.getDataSourceContainer() instanceof DataSourceDescriptor) {
-                lines.add("DBeaver connection name: " + dataSource.getDataSourceContainer().getName());
+                lines.add("NaviEaver connection name: " + dataSource.getDataSourceContainer().getName());
                 DBPDriver driver = dataSource.getDataSourceContainer().getDriver();
                 if (ds instanceof JDBCDataSource) {
                     lines.add("JDBC driver: " + dsInfo.getDriverName() + " (" + dsInfo.getDriverVersion() + ")");
@@ -125,7 +125,7 @@ public class AIPromptUtils {
     @NotNull
     public static String[] createGeneralRulesInstructions() {
         List<String> instructions = new ArrayList<>();
-        instructions.add("You are the DBeaver AI assistant.");
+        instructions.add("You are the NaviEaver AI assistant.");
         instructions.add("Act as a database architect and SQL expert.");
         instructions.add("Use tools to ask for database schema information.");
         instructions.add("Rely only on the provided schema information, do not make assumptions.");

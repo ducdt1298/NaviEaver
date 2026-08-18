@@ -86,6 +86,9 @@
         <command id="com.dbeaver.ai.chat.newConversation" name="%command.com.dbeaver.ai.chat.newConversation.name" description="%command.com.dbeaver.ai.chat.newConversation.description" categoryId="com.dbeaver.ai"/>
         <command id="com.dbeaver.ai.chat.deleteConversation" name="%command.com.dbeaver.ai.chat.deleteConversation.name" description="%command.com.dbeaver.ai.chat.deleteConversation.description" categoryId="com.dbeaver.ai"/>
         <command id="com.dbeaver.ai.chat.openSettings" name="%command.com.dbeaver.ai.chat.openSettings.name" description="%command.com.dbeaver.ai.chat.openSettings.description" categoryId="com.dbeaver.ai"/>
+        <!-- NaviEaver: the PRO-equivalent AI actions. -->
+        <command id="com.dbeaver.ai.describeObject" name="Describe with AI"
+                 description="Ask AI what this database object is for" categoryId="com.dbeaver.ai"/>
         <command id="com.dbeaver.ai.chat.openFilters" name="%command.com.dbeaver.ai.chat.openFilters.name" description="%command.com.dbeaver.ai.chat.openFilters.description" categoryId="com.dbeaver.ai"/>
     </extension>
 
@@ -161,6 +164,12 @@
     </extension>
 
     <extension point="org.eclipse.ui.handlers">
+        <handler commandId="com.dbeaver.ai.describeObject"
+                 class="org.jkiss.dbeaver.ui.ai.actions.AIDescribeObjectHandler">
+            <enabledWhen>
+                <reference definitionId="org.jkiss.dbeaver.core.ai.completion.enabled.by.policy"/>
+            </enabledWhen>
+        </handler>
         <handler commandId="org.jkiss.dbeaver.ui.ai.showCompletion" class="org.jkiss.dbeaver.ui.ai.internal.AITranslateHandler"/>
         <handler commandId="org.jkiss.dbeaver.ui.ai.configuration" class="org.jkiss.dbeaver.ui.ai.internal.AIConfigurationHandler"/>
         <handler commandId="com.dbeaver.ai.chat.sendPrompt" class="org.jkiss.dbeaver.ui.ai.chat.commands.AIChatCommandHandler"/>
@@ -257,6 +266,48 @@
             <view id="com.dbeaver.ai.chat" relative="org.eclipse.ui.views.ContentOutline" relationship="stack" visible="false" minimized="true"/>
             <viewShortcut id="com.dbeaver.ai.chat"/>
         </perspectiveExtension>
+    </extension>
+
+    <!-- NaviEaver: "Describe with AI" in the navigator context menu. Placed after the "generate"
+         separator, next to the other single-object actions. Enablement is declared here rather than
+         filtered in code because NavigatorUtils.createContextMenu prunes unrelated items itself. -->
+    <extension point="org.eclipse.ui.menus">
+        <menuContribution allPopups="false" locationURI="popup:org.eclipse.ui.popup.any?after=generate">
+            <command commandId="com.dbeaver.ai.describeObject"
+                     icon="platform:/plugin/org.jkiss.dbeaver.model.ai/icons/ai.svg">
+                <visibleWhen checkEnabled="true">
+                    <and>
+                        <reference definitionId="org.jkiss.dbeaver.core.ai.completion.enabled.by.policy"/>
+                        <iterate ifEmpty="false">
+                            <adapt type="org.jkiss.dbeaver.model.struct.DBSObject"/>
+                        </iterate>
+                    </and>
+                </visibleWhen>
+            </command>
+        </menuContribution>
+    </extension>
+
+    <!-- NaviEaver: "Fix with AI" button on the result-set error panel. CE declares this extension
+         point and uses it once (Go to error), so no CE file changes. order is after that one. -->
+    <extension point="org.jkiss.dbeaver.resultset.error">
+        <!-- icon is mandatory here: ResultSetErrorActionDescriptor wraps it in
+             Objects.requireNonNull, so omitting it breaks the whole error-action registry. -->
+        <action label="Fix with AI"
+                description="Ask AI why this statement failed and how to correct it"
+                icon="platform:/plugin/org.jkiss.dbeaver.model.ai/icons/ai.svg"
+                order="20"
+                class="org.jkiss.dbeaver.ui.ai.actions.AIFixSqlErrorAction"/>
+    </extension>
+
+    <!-- NaviEaver: "Explain with AI" button on the execution plan viewer's left rail. The <action>
+         element is read by SQLPlanViewRegistry but is not declared in the extension point's .exsd -
+         a live but undocumented seam. Re-check it after an upstream merge. -->
+    <extension point="org.jkiss.dbeaver.sql.plan.view">
+        <action id="org.jkiss.dbeaver.ui.ai.explainPlan"
+                icon="platform:/plugin/org.jkiss.dbeaver.model.ai/icons/ai.svg"
+                label="Explain with AI"
+                description="Ask AI what is expensive in this execution plan"
+                class="org.jkiss.dbeaver.ui.ai.actions.AIExplainPlanAction"/>
     </extension>
 
 </plugin>

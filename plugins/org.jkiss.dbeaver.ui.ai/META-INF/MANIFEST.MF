@@ -30,7 +30,8 @@ Require-Bundle: org.jkiss.dbeaver.model.ai,
  org.jkiss.dbeaver.model.ai,
  org.jkiss.dbeaver.ui.editors.sql,
  org.jkiss.dbeaver.ui.editors.base,
- org.jkiss.dbeaver.ui.editors.connection
+ org.jkiss.dbeaver.ui.editors.connection,
+ org.jkiss.dbeaver.ui.editors.data
 Bundle-Activator: org.jkiss.dbeaver.ui.ai.internal.AIUIActivator
 Automatic-Module-Name: org.jkiss.dbeaver.ui.ai
 
