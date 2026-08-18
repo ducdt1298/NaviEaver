@@ -21,6 +21,7 @@ import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.ui.forms.UIControlBuilder.*;
 import org.jkiss.dbeaver.ui.forms.UIControlBuilderImpl.*;
 import org.jkiss.dbeaver.ui.forms.UIControlBuilderImpl.ButtonBuilderImpl.Kind;
@@ -116,11 +117,11 @@ final class UIRowBuilderImpl implements UIRowBuilder {
     @NotNull
     @Override
     public UIRowBuilder button(
-        @NotNull String text,
+        @NotNull UIObservable<String> text,
         @NotNull Consumer<SelectionEvent> onSelect,
         @NotNull Consumer<? super ButtonBuilder> handler
     ) {
-        var builder = new ButtonBuilderImpl(text, onSelect, Kind.BUTTON);
+        var builder = new ButtonBuilderImpl(text, null, onSelect, Kind.BUTTON);
         handler.accept(builder);
         controls.add(builder);
         return this;
@@ -128,8 +129,12 @@ final class UIRowBuilderImpl implements UIRowBuilder {
 
     @NotNull
     @Override
-    public UIRowBuilder radioButton(@NotNull String text, @NotNull Consumer<? super ButtonBuilder> handler) {
-        var builder = new ButtonBuilderImpl(text, null, Kind.RADIO);
+    public UIRowBuilder radioButton(
+        @NotNull UIObservable<String> text,
+        @Nullable UIObservable<String> tooltip,
+        @NotNull Consumer<? super ButtonBuilder> handler
+    ) {
+        var builder = new ButtonBuilderImpl(text, tooltip, null, Kind.RADIO);
         handler.accept(builder);
         controls.add(builder);
         return this;
@@ -137,8 +142,8 @@ final class UIRowBuilderImpl implements UIRowBuilder {
 
     @NotNull
     @Override
-    public UIRowBuilder checkBox(@NotNull String text, @NotNull Consumer<? super ButtonBuilder> handler) {
-        var builder = new ButtonBuilderImpl(text, null, Kind.CHECK);
+    public UIRowBuilder checkBox(@NotNull UIObservable<String> text, @NotNull Consumer<? super ButtonBuilder> handler) {
+        var builder = new ButtonBuilderImpl(text, null, null, Kind.CHECK);
         handler.accept(builder);
         controls.add(builder);
         return this;

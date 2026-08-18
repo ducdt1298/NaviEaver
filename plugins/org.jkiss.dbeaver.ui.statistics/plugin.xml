@@ -11,4 +11,8 @@
     <!-- NaviEaver: data-share consent dialog and Usage Statistics preference page removed.
          App is internal-only; tracking is hard-disabled in UIStatisticsActivator.isTrackingEnabled(). -->
 
+    <extension point="org.jkiss.dbeaver.ui.app.config">
+        <page id="dataCollection" order="4000" class="org.jkiss.dbeaver.ui.app.config.ProductConfigDataCollectionPage"/>
+    </extension>
+
 </plugin>

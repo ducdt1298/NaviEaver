@@ -43,10 +43,10 @@ fi
 ###############################################################################
 
 # Define paths relative to the script location
-# NaviEaver fork: sibling repos live INSIDE the repo root (tools/..), not next to it
+# NaviEaver fork: dbeaver-common lives INSIDE the repo root (tools/..), not next to it.
+# LibSQL was extracted from the build upstream in 9b5f105ba2, so it is no longer cloned.
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 DBEAVER_COMMON_DIR="${REPO_DIR}/dbeaver-common"
-DBEAVER_JDBC_LIBSQL_DIR="${REPO_DIR}/dbeaver-jdbc-libsql"
 PRODUCT_DIR="${SCRIPT_DIR}/../product"
 AGGREGATE_DIR="${PRODUCT_DIR}/aggregate"
 
@@ -66,18 +66,6 @@ if [ ! -d "$DBEAVER_COMMON_DIR" ]; then
     git clone https://github.com/dbeaver/dbeaver-common.git "$DBEAVER_COMMON_DIR"
 else
     log "DBeaver common directory already exists at $DBEAVER_COMMON_DIR"
-fi
-
-###############################################################################
-# DBeaver Jdbc-Libsql Repository Management
-###############################################################################
-
-# Clone or verify dbeaver-jdbc-libsql repository
-if [ ! -d "$DBEAVER_JDBC_LIBSQL_DIR" ]; then
-    log "Cloning dbeaver-jdbc-libsql repository..."
-    git clone https://github.com/dbeaver/dbeaver-jdbc-libsql.git "$DBEAVER_JDBC_LIBSQL_DIR"
-else
-    log "DBeaver jdbc-libsql directory already exists at $DBEAVER_JDBC_LIBSQL_DIR"
 fi
 
 ###############################################################################
