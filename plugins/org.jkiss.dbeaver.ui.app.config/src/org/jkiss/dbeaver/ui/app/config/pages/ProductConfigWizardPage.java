@@ -31,7 +31,8 @@ public abstract class ProductConfigWizardPage extends WizardPage {
         super(title);
         setTitle(title);
         setDescription(description);
-        setImageDescriptor(DBeaverIcons.getImageDescriptor(UIIcon.DBEAVER_LOGO));
+        // NaviEaver: the wizard header must not show the DBeaver mascot.
+        setImageDescriptor(DBeaverIcons.getImageDescriptor(UIIcon.NAVIEAVER_LOGO));
     }
 
     @NotNull
