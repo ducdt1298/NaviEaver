@@ -295,11 +295,14 @@ merges stay cheap.
 | `render-brand-icons.ps1` | Re-rasterise all NaviEaver icons (.ico/.icns/.xpm/.png/splash.png) from `navieaver-master.svg` using GDI+. Run after editing the SVG. |
 | `patch-exe-icon.ps1` | Post-build: inject `navieaver.ico` into the launcher PE file's resource table and notify the Shell. **Must run after every clean build.** |
 | `capture-window.ps1` | Screenshot the focused `NaviEaver*` window for visual diffing. |
-| `build.cmd` / `build.sh` | Upstream Tycho wrapper — unchanged. |
+| `build.cmd` / `build.sh` | Tycho wrapper. Patched for the in-repo `dbeaver-common` layout; no longer clones `dbeaver-jdbc-libsql`. |
+| `checks/ConnectionArchiveCryptoCheck.java` | Round-trips a `*.nvconn` archive against a **built product** to prove the crypto still works — payload integrity, no plaintext leak, wrong-passphrase rejection, fresh salt/IV, GCM tamper detection. Java 21 single-file mode, no compile step; the header carries the exact command. Not a Tycho test because `ConnectionArchiveCrypto` lives in `org.jkiss.dbeaver.core`, which the headless test product does not include. |
+| `checks/check-whitespace-only-diffs.sh` | Flags files whose diff is only whitespace or line endings — the exact accident in `006d7ef0da`, which cost a 424-line conflict for no change. Run before committing, or against any range. |
 
 ## Workflow conventions
 
-- All development happens on `devel`. `master` tracks recent stable releases. PRs target `devel` (see [docs/devel.txt](docs/devel.txt)).
+- **This fork:** work happens on `main`, with feature branches off it (the 26.1.5 upgrade was `feat/upstream-26.1.5-ai`). There is no PR flow and no `devel` branch here — [docs/devel.txt](docs/devel.txt) and the upstream conventions below describe DBeaver's process, not this repo's.
+- Before committing, run `tools/checks/check-whitespace-only-diffs.sh`. A whitespace-only change to an upstream-shared file is invisible in `git log --stat` and guarantees a conflict on the next merge.
 - Pure cosmetic PRs (typo/formatting) are explicitly **not** accepted per [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) — substantive change only.
 - Commit message convention seen in `git log`: prefix with the issue id, e.g. `#40711 Fix result set metadata advanced copy (#41105)` or `dbeaver/pro#9113 ...`.
 - The PR check workflow (`build-java` + `lint-java`) must pass; both are inherited from `dbeaver-common`, so a failure there often means a `dbeaver-common` update is needed in the sibling repo.
