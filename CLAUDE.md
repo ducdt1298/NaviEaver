@@ -266,6 +266,15 @@ merges stay cheap.
   OpenAIProperties`, overriding only `getBaseUrl()`, `getToken()` and `getContextWindowSize()`.
   The UI reuses `OpenAiConfigurator`, which is generic over `PROPERTIES extends OpenAIProperties`.
   Because the package is new, `Export-Package` in the model.ai MANIFEST carries one fork line.
+- **AI icon tone.** The AI icons were DBeaver blue (`#3387C5` / `#338ECC`) and stood out against the
+  fork's teal set, so they were recoloured to `#0c8478` — `model.ai/icons/ai.svg` (which is the AI Chat
+  view icon, the `chat.toggle` toolbar item **and** the icon on all three fork AI actions, so one edit
+  covers them all) plus `ui.ai/icons/{ai-chat-send,attach,mic_off,robot,rocket,user}.svg`. Three are
+  deliberately **left alone**: `mic_on.svg` stays red (`rgb(211,55,55)` = recording, pairing with a teal
+  `mic_off`), and `engine_openai.svg` / `engine_copilot.svg` stay blue because they are the **vendors' own
+  brand marks** and their job is to identify the provider — do not retint those. The adapter engine has
+  its own hand-authored `icons/engine_adapter.svg` (a plug, Lucide/teal like `scheduled_backup.svg`); it
+  used to borrow `engine_openai.svg`, which labelled a multi-provider local adapter as OpenAI.
   **`default="true"` in plugin.xml is inert** - `AIEngineDescriptor.isDefault()` is read nowhere.
   The active engine actually comes from two hard-coded fallbacks in `AISettings`
   (`setDefaultConfiguration` and `finishSettingsLoading`), both pointed at

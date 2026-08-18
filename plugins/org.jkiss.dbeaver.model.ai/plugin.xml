@@ -21,7 +21,7 @@
              defaults for base URL, token and context window - see AIAssistAdapterProperties. -->
         <completionEngine id="ai-assist-adapter"
             label="AI Assist Adapter"
-            icon="icons/engine_openai.svg"
+            icon="icons/engine_adapter.svg"
             class="org.jkiss.dbeaver.model.ai.engine.adapter.AIAssistAdapterEngine"
             properties="org.jkiss.dbeaver.model.ai.engine.adapter.AIAssistAdapterProperties"
             default="true"
