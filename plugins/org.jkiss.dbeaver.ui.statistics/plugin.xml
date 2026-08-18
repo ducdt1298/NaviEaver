@@ -11,8 +11,9 @@
     <!-- NaviEaver: data-share consent dialog and Usage Statistics preference page removed.
          App is internal-only; tracking is hard-disabled in UIStatisticsActivator.isTrackingEnabled(). -->
 
-    <extension point="org.jkiss.dbeaver.ui.app.config">
-        <page id="dataCollection" order="4000" class="org.jkiss.dbeaver.ui.app.config.ProductConfigDataCollectionPage"/>
-    </extension>
+    <!-- NaviEaver: no data-collection page in the Product Configuration wizard either.
+         Upstream added it in 26.1.5 to ask for usage-statistics consent, but tracking is
+         hard-disabled in UIStatisticsActivator.isTrackingEnabled(), so the question is both
+         dead and misleading. -->
 
 </plugin>

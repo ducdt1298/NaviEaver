@@ -20,6 +20,7 @@ import com.google.gson.annotations.SerializedName;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
+import org.jkiss.dbeaver.model.ai.AIConstants;
 import org.jkiss.dbeaver.model.ai.AIConfigurationProfile;
 import org.jkiss.dbeaver.model.ai.engine.AIModel;
 import org.jkiss.dbeaver.model.ai.engine.AIModelFeature;
@@ -144,7 +145,11 @@ public class OpenAIProperties extends BaseAIEngineProperties implements OpenAIBa
 
         return OpenAIModels.getModelByName(getModel())
             .map(AIModel::contextWindowSize)
-            .orElse(null);
+            // NaviEaver: a local adapter advertises names that are never in KNOWN_MODELS, and
+            // OpenAIEngine.getContextWindowSize() throws outright when this is null - so the
+            // engine would be unusable until the user guessed a number. Fall back to the
+            // model layer's own default instead; the field still overrides it.
+            .orElse(AIConstants.DEFAULT_CONTEXT_WINDOW_SIZE);
     }
 
     public void setContextWindowSize(@Nullable Integer contextWindowSize) {

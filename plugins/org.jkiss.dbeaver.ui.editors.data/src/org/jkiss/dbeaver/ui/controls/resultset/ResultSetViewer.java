@@ -1154,9 +1154,9 @@ public class ResultSetViewer extends Viewer
             });
         }
 
-        if (this.filtersPanel != null) {
-            this.filtersPanel.resultsetPresentationChanged(activePresentation);
-        }
+        // NaviEaver: upstream uses this to keep its Find/Replace toggle in the filter panel in
+        // sync with the presentation's overlay. This fork replaced that panel with the
+        // Navicat-style one, which has no such button, so there is nothing to sync.
     }
 
     private void trackPresentationStatistics() {

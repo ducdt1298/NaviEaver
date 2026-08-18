@@ -1127,7 +1127,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         String where = FilterWhereClauseBuilder.buildWhereClause(conditionRows, viewer.getDataSource());
         DBDDataFilter newFilter = new DBDDataFilter(viewer.getModel().getDataFilter());
         // Clear per-attribute criteria so the raw WHERE we just built is the only filter.
-        newFilter.getConstraints().forEach(c -> c.setCriteria(null));
+        for (DBDAttributeConstraint c : newFilter.getConstraints()) {
+            c.setCriteria(null);
+        }
         newFilter.setWhere(CommonUtils.isEmpty(where) ? null : where);
         viewer.setDataFilter(newFilter, true);
     }
