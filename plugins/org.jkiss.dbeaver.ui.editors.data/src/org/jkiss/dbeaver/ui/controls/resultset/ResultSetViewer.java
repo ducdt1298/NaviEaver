@@ -2464,6 +2464,24 @@ public class ResultSetViewer extends Viewer
      */
     private boolean filterConditionsPanelOpen;
     private boolean sortPanelOpen;
+    /** NaviEaver: panel state from the session store, applied once the restored data has loaded. */
+    private boolean pendingFilterPanelOpen;
+    private boolean pendingSortPanelOpen;
+
+    private void applyPendingPanelState() {
+        if (!pendingFilterPanelOpen && !pendingSortPanelOpen) {
+            return;
+        }
+        final boolean filterOpen = pendingFilterPanelOpen;
+        final boolean sortOpen = pendingSortPanelOpen;
+        pendingFilterPanelOpen = false;
+        pendingSortPanelOpen = false;
+        UIUtils.asyncExec(() -> {
+            if (filtersPanel != null && !filtersPanel.isDisposed()) {
+                filtersPanel.restorePanelState(filterOpen, sortOpen);
+            }
+        });
+    }
 
     void setFilterPanelsState(boolean conditionsOpen, boolean sortOpen) {
         this.filterConditionsPanelOpen = conditionsOpen;
@@ -4438,6 +4456,9 @@ public class ResultSetViewer extends Viewer
                     // If no user-defined filter is present, apply default ordering
                     applyDefaultOrdering();
                 }
+
+                // The model now carries the restored filter, so the Sort panel can seed its rows.
+                applyPendingPanelState();
             };
 
             dataReceiver.setNextSegmentRead(false);
@@ -4480,16 +4501,12 @@ public class ResultSetViewer extends Viewer
         DataFilterRegistry.SavedDataFilter savedConfig =
             DataFilterRegistry.getSessionInstance().consumeSavedConfig(dataContainer);
         if (savedConfig != null) {
-            // Applied on the UI thread once the panel exists; the viewer is still being built here.
-            final boolean filterOpen = savedConfig.isFilterPanelOpen();
-            final boolean sortOpen = savedConfig.isSortPanelOpen();
-            if (filterOpen || sortOpen) {
-                UIUtils.asyncExec(() -> {
-                    if (filtersPanel != null && !filtersPanel.isDisposed()) {
-                        filtersPanel.restorePanelState(filterOpen, sortOpen);
-                    }
-                });
-            }
+            // Only recorded here. Opening the Sort panel seeds its rows from the model's data
+            // filter, and at this point that filter has not been applied yet - the one being
+            // restored is still on its way back from this method. Doing it now produces an open
+            // panel with an empty row. applyPendingPanelState() runs from the refresh finalizer.
+            pendingFilterPanelOpen = savedConfig.isFilterPanelOpen();
+            pendingSortPanelOpen = savedConfig.isSortPanelOpen();
         } else {
             // Nothing from this session - fall back to the filter the user saved as a default.
             savedConfig = DataFilterRegistry.getInstance().getSavedConfig(dataContainer);
