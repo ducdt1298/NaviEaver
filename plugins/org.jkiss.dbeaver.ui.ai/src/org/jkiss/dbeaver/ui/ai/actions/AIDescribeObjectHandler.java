@@ -59,7 +59,10 @@ public class AIDescribeObjectHandler extends AbstractHandler {
         if (object == null) {
             return null;
         }
-        AIActionUtils.askInChat(buildPrompt(dbNode, object), "Describe object with AI");
+        AIActionUtils.askInChat(
+            buildPrompt(dbNode, object),
+            dbNode.getDataSourceContainer(),
+            "Describe object with AI");
         return null;
     }
 

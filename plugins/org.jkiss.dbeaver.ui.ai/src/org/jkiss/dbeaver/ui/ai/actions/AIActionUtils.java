@@ -17,9 +17,12 @@
 package org.jkiss.dbeaver.ui.ai.actions;
 
 import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
+import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
+import org.jkiss.dbeaver.ui.ai.chat.controls.AIChatControl;
 import org.jkiss.dbeaver.ui.ai.chat.AIChatView;
 
 /**
@@ -42,13 +45,29 @@ public final class AIActionUtils {
     }
 
     /**
-     * Opens the AI Chat view and sends {@code prompt} as a user message.
+     * Opens the AI Chat view, binds it to {@code container}, and sends {@code prompt} as a user
+     * message.
+     * <p>
+     * Binding the connection is not cosmetic. Without it the chat opens with "No connection", which
+     * leaves {@code AIDatabaseContext} empty - and the schema tools the prompts rely on
+     * ({@code listTableNames}, {@code getTableDetails}) then fail with "No database connection", so
+     * the model has to guess at the structure it was told to read.
      *
+     * @param container the connection the question is about; may be null when there is none to bind
      * @param errorTitle title for the error dialog if the chat view cannot be opened
      */
-    public static void askInChat(@NotNull String prompt, @NotNull String errorTitle) {
+    public static void askInChat(
+        @NotNull String prompt,
+        @Nullable DBPDataSourceContainer container,
+        @NotNull String errorTitle
+    ) {
         try {
-            AIChatView.show().getChat().submitPrompt(prompt);
+            AIChatControl chat = AIChatView.show().getChat();
+            if (container != null) {
+                // Switches to that connection's last conversation, or starts a fresh one for it.
+                chat.setDataSource(container);
+            }
+            chat.submitPrompt(prompt);
         } catch (DBException e) {
             log.error("Error opening AI chat", e);
             DBWorkbench.getPlatformUI().showError(errorTitle, "Could not open the AI Chat view", e);

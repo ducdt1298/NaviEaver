@@ -19,7 +19,9 @@ package org.jkiss.dbeaver.ui.ai.actions;
 import org.eclipse.core.runtime.IStatus;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
+import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.model.exec.DBCException;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 import org.jkiss.dbeaver.model.sql.DBSQLException;
 import org.jkiss.dbeaver.model.sql.SQLQueryContainer;
 import org.jkiss.dbeaver.model.sql.SQLScriptElement;
@@ -59,7 +61,14 @@ public class AIFixSqlErrorAction implements IResultSetErrorAction {
         if (CommonUtils.isNotEmpty(message)) {
             prompt.append("\n").append(AIActionUtils.fencedBlock("Error reported by the driver", message));
         }
-        AIActionUtils.askInChat(prompt.toString(), "Fix SQL error with AI");
+        AIActionUtils.askInChat(prompt.toString(), resolveContainer(container), "Fix SQL error with AI");
+    }
+
+    /** The connection the failing statement ran on, so the chat can reach its schema. */
+    @Nullable
+    private static DBPDataSourceContainer resolveContainer(@NotNull IResultSetContainer container) {
+        DBCExecutionContext executionContext = container.getExecutionContext();
+        return executionContext == null ? null : executionContext.getDataSource().getContainer();
     }
 
     /**

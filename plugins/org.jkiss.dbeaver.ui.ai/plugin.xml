@@ -299,6 +299,18 @@
                 class="org.jkiss.dbeaver.ui.ai.actions.AIFixSqlErrorAction"/>
     </extension>
 
+    <!-- NaviEaver: the same "Fix with AI" as a Ctrl+1 quick fix on the error squiggle. This is what
+         covers Alt+X (execute script): that path never shows the result-set error panel, so the
+         button there is unreachable, but SQLEditor.processQueryResult leaves a problem marker in
+         both modes. handledMarkerTypes keeps it off the local parser's syntax squiggles, which
+         carry no driver message to diagnose. -->
+    <extension point="org.jkiss.dbeaver.sql.quickFixProcessors">
+        <quickFixProcessor id="org.jkiss.dbeaver.ui.ai.fixSqlErrorQuickFix"
+                           class="org.jkiss.dbeaver.ui.ai.actions.AIFixSqlErrorQuickFix">
+            <handledMarkerTypes id="org.jkiss.dbeaver.ui.editors.sql.databaseScriptProblemMarker"/>
+        </quickFixProcessor>
+    </extension>
+
     <!-- NaviEaver: "Explain with AI" button on the execution plan viewer's left rail. The <action>
          element is read by SQLPlanViewRegistry but is not declared in the extension point's .exsd -
          a live but undocumented seam. Re-check it after an upstream merge. -->

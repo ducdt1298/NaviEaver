@@ -41,6 +41,11 @@ import org.jkiss.dbeaver.ui.BaseThemeSettings;
 import org.jkiss.dbeaver.ui.DBeaverIcons;
 import org.jkiss.dbeaver.ui.UITextUtils;
 import org.jkiss.dbeaver.ui.UIUtils;
+import org.jkiss.dbeaver.Log;
+import org.jkiss.dbeaver.model.ai.AIAssistant;
+import org.jkiss.dbeaver.model.ai.AIPromptGenerator;
+import org.jkiss.dbeaver.model.ai.registry.AIAssistantRegistry;
+import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.ui.ai.internal.AIUIMessages;
 import org.jkiss.dbeaver.ui.controls.ListContentProvider;
 import org.jkiss.dbeaver.ui.preferences.AbstractPrefPage;
@@ -52,6 +57,8 @@ import java.util.List;
 import java.util.Map;
 
 public final class AIPreferencePagePrompts extends AbstractPrefPage implements IWorkbenchPreferencePage, IWorkbenchPropertyPage {
+    private static final Log log = Log.getLog(AIPreferencePagePrompts.class);
+
     public static final String PAGE_ID = "org.jkiss.dbeaver.preferences.ai.prompts";
 
     private final AISettingsManager settingsManager;
@@ -62,6 +69,12 @@ public final class AIPreferencePagePrompts extends AbstractPrefPage implements I
     private AIPromptGeneratorDescriptor activeGenerator;
     private Viewer promptsViewer;
     private Text instructionsText;
+    /**
+     * NaviEaver: read-only view of the prompt the tool actually sends. Upstream only offered the
+     * custom-instructions box, so the default prompt - the part that does the real work - was
+     * invisible and the panel looked empty on a fresh install.
+     */
+    private Text defaultPromptText;
 
     public AIPreferencePagePrompts() {
         this.settingsManager = AISettingsManager.getInstance();
@@ -152,16 +165,51 @@ public final class AIPreferencePagePrompts extends AbstractPrefPage implements I
         var contents = new Composite(parent, SWT.NONE);
         contents.setLayout(GridLayoutFactory.fillDefaults().create());
 
+        // NaviEaver: the built-in prompt on top, read-only, so it is visible at all; the editable
+        // additions below it. The split is 60/40 because the default prompt is much the longer text.
+        UIUtils.createControlLabel(contents, "Built-in prompt (read-only)");
+        defaultPromptText = new Text(contents, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.READ_ONLY);
+        GridData defaultGd = new GridData(SWT.FILL, SWT.FILL, true, true);
+        defaultGd.heightHint = 220;
+        defaultPromptText.setLayoutData(defaultGd);
+
+        UIUtils.createControlLabel(contents, "Your additional instructions");
         var editor = new Text(contents, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
-        editor.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        GridData editorGd = new GridData(SWT.FILL, SWT.FILL, true, true);
+        editorGd.heightHint = 140;
+        editor.setLayoutData(editorGd);
         editor.addModifyListener(e -> onInstructionsChanged(editor.getText().strip()));
 
         return editor;
     }
 
+    /**
+     * NaviEaver: renders the prompt a generator produces, so the user can see what is actually sent.
+     * <p>
+     * Built with a null database context - the page has no live connection - so the datasource-specific
+     * section is absent here while everything else (general rules, output formats, join hint) matches
+     * what the engine receives. The generator itself appends the saved custom instructions, which is
+     * why the preview is refreshed from settings rather than from the edit box.
+     */
+    private void updateDefaultPromptPreview(@NotNull AIPromptGeneratorDescriptor generator) {
+        if (defaultPromptText == null || defaultPromptText.isDisposed()) {
+            return;
+        }
+        try {
+            AIPromptGenerator promptGenerator = generator.createGenerator();
+            AIAssistant assistant = AIAssistantRegistry.getInstance()
+                .getAssistant(DBWorkbench.getPlatform().getWorkspace());
+            defaultPromptText.setText(promptGenerator.build(assistant, null));
+        } catch (Exception e) {
+            log.debug("Cannot render prompt preview for '" + generator.getId() + "'", e);
+            defaultPromptText.setText("Could not render this prompt: " + e.getMessage());
+        }
+    }
+
     private void onGeneratorChanged(@NotNull AIPromptGeneratorDescriptor generator) {
         activeGenerator = generator;
         instructionsText.setText(getCustomInstructions(generator));
+        updateDefaultPromptPreview(generator);
     }
 
     private void onInstructionsChanged(@NotNull String instructions) {

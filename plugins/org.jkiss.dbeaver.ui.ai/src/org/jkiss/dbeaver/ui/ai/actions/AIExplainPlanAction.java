@@ -68,7 +68,10 @@ public class AIExplainPlanAction implements DBRRunnableWithParam<ExplainPlanPara
         if (truncated) {
             prompt.append("\nNote: the plan was truncated for length, so the tail is missing.\n");
         }
-        AIActionUtils.askInChat(prompt.toString(), "Explain execution plan with AI");
+        AIActionUtils.askInChat(
+            prompt.toString(),
+            parameters.dataSource().getContainer(),
+            "Explain execution plan with AI");
     }
 
     /**
