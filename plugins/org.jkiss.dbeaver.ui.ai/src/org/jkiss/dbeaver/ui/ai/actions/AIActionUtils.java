@@ -22,6 +22,7 @@ import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
+import org.jkiss.dbeaver.ui.UIExecutionQueue;
 import org.jkiss.dbeaver.ui.ai.chat.controls.AIChatControl;
 import org.jkiss.dbeaver.ui.ai.chat.AIChatView;
 
@@ -63,11 +64,28 @@ public final class AIActionUtils {
     ) {
         try {
             AIChatControl chat = AIChatView.show().getChat();
-            if (container != null) {
-                // Switches to that connection's last conversation, or starts a fresh one for it.
-                chat.setDataSource(container);
+            if (container == null) {
+                chat.submitPrompt(prompt);
+                return;
             }
-            chat.submitPrompt(prompt);
+            // Queued, not called directly. Showing the view fires partActivated, and the view's own
+            // AIChatViewHandler answers that by queueing updateActiveConversation() - which takes the
+            // chat's datasource from the *active editor*, and sets it to null when that editor is not
+            // a datasource provider. Binding synchronously here would be overwritten a moment later,
+            // which is what left the chat on "No connection" after a navigator right-click. Queueing
+            // puts this behind that update instead.
+            UIExecutionQueue.queueExec(() -> {
+                if (chat.isDisposed()) {
+                    return;
+                }
+                try {
+                    chat.setDataSource(container);
+                    chat.submitPrompt(prompt);
+                } catch (DBException e) {
+                    log.error("Error binding AI chat to " + container.getName(), e);
+                    DBWorkbench.getPlatformUI().showError(errorTitle, "Could not open the AI Chat view", e);
+                }
+            });
         } catch (DBException e) {
             log.error("Error opening AI chat", e);
             DBWorkbench.getPlatformUI().showError(errorTitle, "Could not open the AI Chat view", e);

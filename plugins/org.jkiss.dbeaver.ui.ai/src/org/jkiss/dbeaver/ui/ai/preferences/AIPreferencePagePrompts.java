@@ -171,12 +171,17 @@ public final class AIPreferencePagePrompts extends AbstractPrefPage implements I
         defaultPromptText = new Text(contents, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.READ_ONLY);
         GridData defaultGd = new GridData(SWT.FILL, SWT.FILL, true, true);
         defaultGd.heightHint = 220;
+        // A wrapping Text with no widthHint reports its full unwrapped text as its preferred width,
+        // and the preference dialog honours that - which is what blew the page open. The hint caps
+        // the preferred size; FILL still lets it grow with the dialog.
+        defaultGd.widthHint = 420;
         defaultPromptText.setLayoutData(defaultGd);
 
         UIUtils.createControlLabel(contents, "Your additional instructions");
         var editor = new Text(contents, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
         GridData editorGd = new GridData(SWT.FILL, SWT.FILL, true, true);
         editorGd.heightHint = 140;
+        editorGd.widthHint = 420;
         editor.setLayoutData(editorGd);
         editor.addModifyListener(e -> onInstructionsChanged(editor.getText().strip()));
 
