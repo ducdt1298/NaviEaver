@@ -266,6 +266,21 @@ merges stay cheap.
   OpenAIProperties`, overriding only `getBaseUrl()`, `getToken()` and `getContextWindowSize()`.
   The UI reuses `OpenAiConfigurator`, which is generic over `PROPERTIES extends OpenAIProperties`.
   Because the package is new, `Export-Package` in the model.ai MANIFEST carries one fork line.
+- **The AI schema tools are scope-gated - binding the connection is not enough.** `listSchemaNames`
+  and `listTableNames` call `AIUtils.isObjectInScope` and refuse anything outside the scope with
+  *"Container 'x' is not in scope. Access restricted."* The scope defaults to `CURRENT_DATABASE`
+  (`AIUtils.updateScopeSettingsIfNeeded`), which means the connection's **currently active** database -
+  so an action that asks about an object in a *different* database gets every tool call denied, and no
+  amount of prompt wording fixes it. That is why `AIActionUtils.askInChat` has a `DBSObject scopeObject`
+  overload: it sets scope `CUSTOM` + `DBUtils.getObjectFullId(object)` (the same id contract as the
+  manual scope picker - `getObjectFullId` <-> `findObjectById`) between `setDataSource` and
+  `submitPrompt`, since `setDataSource` replaces the settings wholesale and `submitPrompt` reads them.
+  One object covers its whole subtree: `AIDatabaseContext` derives the custom catalog/schema sets via
+  `DBStructUtils.getObjectCatalog`/`getObjectSchema`, which return the object itself when it already is
+  one, and `isObjectInScope` accepts a child whose parent is in the custom list. **Describe with AI**
+  passes the object; **Fix with AI** and **Explain Plan** deliberately do not, because the statement
+  they are about ran against the active database already. Side effect to keep in mind: the scope is
+  persisted through `AIChatUtils.saveContextSettings`, so the chat's scope selector flips to Custom.
 - **AI icon tone.** The AI icons were DBeaver blue (`#3387C5` / `#338ECC`) and stood out against the
   fork's teal set, so they were recoloured to `#0c8478` — `model.ai/icons/ai.svg` (which is the AI Chat
   view icon, the `chat.toggle` toolbar item **and** the icon on all three fork AI actions, so one edit

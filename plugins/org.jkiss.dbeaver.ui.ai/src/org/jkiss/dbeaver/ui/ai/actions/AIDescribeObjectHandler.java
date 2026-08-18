@@ -38,6 +38,11 @@ import org.jkiss.utils.CommonUtils;
  * schema tools ({@code listTableNames}, {@code getTableDetails}) rather than dumping DDL into the
  * prompt. That keeps the message small and lets the model ask for exactly what it needs.
  * <p>
+ * The object is also handed over as the chat's scope. Those tools are scope-checked, and the scope
+ * defaults to the connection's <em>currently active</em> database - so describing anything outside it
+ * used to be refused outright with "Container 'x' is not in scope. Access restricted.", no matter how
+ * the prompt asked. See {@link AIActionUtils#askInChat(String, DBPDataSourceContainer, DBSObject, String)}.
+ * <p>
  * Writing the answer back onto the object is deliberately not done here - see the note in the
  * plan. It needs the one-shot {@code AIAssistant.generateText} path instead of the chat, because
  * {@code submitPrompt} hands the response to the chat view and never returns it to the caller.
@@ -62,6 +67,7 @@ public class AIDescribeObjectHandler extends AbstractHandler {
         AIActionUtils.askInChat(
             buildPrompt(dbNode, object),
             dbNode.getDataSourceContainer(),
+            object,
             "Describe object with AI");
         return null;
     }
