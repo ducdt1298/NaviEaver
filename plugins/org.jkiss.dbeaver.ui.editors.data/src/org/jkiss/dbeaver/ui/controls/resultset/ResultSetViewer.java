@@ -2454,6 +2454,36 @@ public class ResultSetViewer extends Viewer
     ////////////////////////////////////////////////////////////
     // Misc
 
+    /**
+     * NaviEaver: keeps the filter and sort of a tab that is open when the workbench shuts down, so
+     * the restored tab comes back the way it was left.
+     * <p>
+     * Disposal covers both cases we care about and they need opposite handling: on shutdown the
+     * state is worth keeping, but when the user closes a tab themselves it is not - leaving the
+     * entry behind would silently re-apply an old filter the next time that table is opened. The
+     * write has to be flushed synchronously; the registry's usual three-second save job would
+     * never get to run.
+     */
+    private void persistSessionDataFilter() {
+        DBSDataContainer dataContainer = getDataContainer();
+        if (dataContainer == null || model == null) {
+            return;
+        }
+        try {
+            DataFilterRegistry sessionRegistry = DataFilterRegistry.getSessionInstance();
+            boolean closing = PlatformUI.isWorkbenchRunning() && PlatformUI.getWorkbench().isClosing();
+            if (closing && model.getDataFilter().isDirty()) {
+                sessionRegistry.saveDataFilter(dataContainer, model.getDataFilter());
+                sessionRegistry.flushNow();
+            } else {
+                sessionRegistry.removeDataFilter(dataContainer);
+            }
+        } catch (Throwable e) {
+            // Never let this get in the way of closing an editor
+            log.debug("Error saving session data filter", e);
+        }
+    }
+
     private void dispose()
     {
         ActionUtils.removePropertyEvaluationRequestListener(propertyEvaluationRequestListener);
@@ -2478,6 +2508,7 @@ public class ResultSetViewer extends Viewer
         }
 
         savePresentationSettings();
+        persistSessionDataFilter();
         clearData(true);
 
         for (ToolBarManager tb : toolbarList) {
@@ -4426,13 +4457,20 @@ public class ResultSetViewer extends Viewer
 
     @Nullable
     private DBDDataFilter restoreDataFilter(@NotNull DBSDataContainer dataContainer) {
-        // Restore data filter
-        final DataFilterRegistry.SavedDataFilter savedConfig = DataFilterRegistry.getInstance().getSavedConfig(dataContainer);
+        // NaviEaver: a tab restored after a restart takes its filter from the session store first,
+        // and consuming the entry here is what keeps this from behaving like a saved default.
+        DataFilterRegistry.SavedDataFilter savedConfig =
+            DataFilterRegistry.getSessionInstance().consumeSavedConfig(dataContainer);
+        if (savedConfig == null) {
+            // Restore data filter
+            savedConfig = DataFilterRegistry.getInstance().getSavedConfig(dataContainer);
+        }
         if (savedConfig != null) {
             final DBDDataFilter dataFilter = new DBDDataFilter();
+            final DataFilterRegistry.SavedDataFilter config = savedConfig;
             DBRRunnableWithProgress restoreTask = monitor -> {
                 try {
-                    savedConfig.restoreDataFilter(monitor, dataContainer, dataFilter);
+                    config.restoreDataFilter(monitor, dataContainer, dataFilter);
                 } catch (DBException e) {
                     throw new InvocationTargetException(e);
                 }

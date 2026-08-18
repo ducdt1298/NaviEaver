@@ -61,10 +61,20 @@ class DataFilterRegistry {
 
     private static final Log log = Log.getLog(DataFilterRegistry.class);
     private static final String CONFIG_FILE = "saved-data-filter.xml";
+    /**
+     * NaviEaver: a second store, holding the filter of every data editor that was open when the
+     * workbench shut down, so a restored tab comes back with its filter and sort intact.
+     * <p>
+     * Deliberately separate from {@link #CONFIG_FILE}. That one is the user's explicitly saved
+     * default and is meant to stick; this one is session state and is consumed the moment it is
+     * applied, so a table opened fresh from the navigator still starts clean.
+     */
+    private static final String SESSION_CONFIG_FILE = "session-data-filter.xml";
 
     private static final String OBJ_PATH_DELIMITER = "@@/@@";
 
     private static DataFilterRegistry instance;
+    private static DataFilterRegistry sessionInstance;
 
     @NotNull
     public static synchronized DataFilterRegistry getInstance() {
@@ -254,11 +264,61 @@ class DataFilterRegistry {
     private final Map<String, SavedDataFilter> savedFilters = new HashMap<>();
     @Nullable
     private volatile ConfigSaver saver = null;
+    @NotNull
+    private final String configFileName;
 
     public DataFilterRegistry() {
-        Path columnsConfig = DBWorkbench.getPlatform().getLocalConfigurationFile(CONFIG_FILE);
+        this(CONFIG_FILE);
+    }
+
+    private DataFilterRegistry(@NotNull String configFileName) {
+        this.configFileName = configFileName;
+        Path columnsConfig = DBWorkbench.getPlatform().getLocalConfigurationFile(configFileName);
         if (Files.exists(columnsConfig)) {
             loadConfiguration(columnsConfig);
+        }
+    }
+
+    /**
+     * NaviEaver: the session store - see {@link #SESSION_CONFIG_FILE}.
+     */
+    public static synchronized DataFilterRegistry getSessionInstance() {
+        if (sessionInstance == null) {
+            sessionInstance = new DataFilterRegistry(SESSION_CONFIG_FILE);
+        }
+        return sessionInstance;
+    }
+
+    /**
+     * NaviEaver: writes the store to disk immediately instead of on the usual 3-second delay.
+     * Needed at shutdown, where the scheduled job would never get to run.
+     */
+    public void flushNow() {
+        synchronized (savedFilters) {
+            new ConfigSaver().flushConfig();
+        }
+    }
+
+    /**
+     * NaviEaver: reads an entry and drops it in one step, so a restored filter applies exactly
+     * once and does not leak into later openings of the same table.
+     */
+    @Nullable
+    public SavedDataFilter consumeSavedConfig(@NotNull DBSDataContainer object) {
+        String objectId = makeObjectId(object);
+        synchronized (savedFilters) {
+            SavedDataFilter filter = savedFilters.remove(objectId);
+            if (filter != null) {
+                scheduleSave();
+            }
+            return filter;
+        }
+    }
+
+    private void scheduleSave() {
+        if (saver == null) {
+            saver = new ConfigSaver();
+            saver.schedule(3000);
         }
     }
 
@@ -280,10 +340,7 @@ class DataFilterRegistry {
                 savedFilters.remove(objectId);
             }
 
-            if (saver == null) {
-                saver = new ConfigSaver();
-                saver.schedule(3000);
-            }
+            scheduleSave();
         }
     }
 
@@ -292,10 +349,7 @@ class DataFilterRegistry {
         synchronized (savedFilters) {
             savedFilters.remove(objectId);
 
-            if (saver == null) {
-                saver = new ConfigSaver();
-                saver.schedule(3000);
-            }
+            scheduleSave();
         }
     }
 
@@ -404,7 +458,7 @@ class DataFilterRegistry {
         }
         
         private void flushConfig() {
-            Path configFile = DBWorkbench.getPlatform().getLocalConfigurationFile(CONFIG_FILE);
+            Path configFile = DBWorkbench.getPlatform().getLocalConfigurationFile(configFileName);
             try (OutputStream out = Files.newOutputStream(configFile)) {
                 XMLBuilder xml = new XMLBuilder(out, GeneralUtils.UTF8_ENCODING);
                 xml.setBeautify(true);
