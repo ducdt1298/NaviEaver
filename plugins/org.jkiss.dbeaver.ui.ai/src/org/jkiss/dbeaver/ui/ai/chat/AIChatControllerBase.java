@@ -71,6 +71,10 @@ public abstract class AIChatControllerBase implements AIChatController {
     public void executeInEditor(@NotNull String text) {
         boolean inNewConsole = DBWorkbench.getPlatform().getPreferenceStore()
             .getBoolean(AIConstants.AI_CHAT_EXECUTE_IN_NEW_CONSOLE);
+        // Resolved up front: opening or activating the console makes it the active editor, and
+        // resolveChatContext() reads the active editor.
+        DBCExecutionContext sourceContext = resolveChatContext();
+        DBSObject target = sourceContext == null ? null : DBUtils.getSelectedObject(sourceContext);
         Consumer<SQLEditor> executor = editor -> UIUtils.asyncExec(() -> {
             try {
                 UIUtils.runWithMonitor(monitor -> {
@@ -81,7 +85,7 @@ public abstract class AIChatControllerBase implements AIChatController {
 
                     boolean dsConnected = DBUtils.initDataSource(
                         monitor, container, e -> {
-                            aimEditorAtActiveTarget(monitor, editor, container);
+                            aimEditorAtTarget(monitor, editor, container, target);
                             executeInEditor(monitor, editor, container, text, inNewConsole);
                         }
                     );
@@ -95,9 +99,9 @@ public abstract class AIChatControllerBase implements AIChatController {
             }
         });
         if (inNewConsole) {
-            this.openChatConsole(executor);
+            this.openChatConsole(sourceContext, target, executor);
         } else {
-            this.findOrOpenEditor(executor);
+            this.findOrOpenEditor(sourceContext, target, executor);
         }
     }
 
@@ -172,7 +176,9 @@ public abstract class AIChatControllerBase implements AIChatController {
 
     @Override
     public void openInEditor(@NotNull String text, @Nullable AIChatConversation conversation) {
-        this.findOrOpenEditor(editor -> {
+        DBCExecutionContext sourceContext = resolveChatContext();
+        DBSObject target = sourceContext == null ? null : DBUtils.getSelectedObject(sourceContext);
+        this.findOrOpenEditor(sourceContext, target, editor -> {
             IRegion insertedRegion = insertText(editor, text);
             if (insertedRegion == null) {
                 return;
@@ -229,30 +235,31 @@ public abstract class AIChatControllerBase implements AIChatController {
     }
 
     /**
-     * NaviEaver: the catalog or schema the connection is currently pointed at - the same thing the
-     * schema selector on the toolbar shows, read through the same API
-     * ({@code SelectActiveSchemaHandler} does exactly this).
+     * NaviEaver: the execution context the chat itself is looking at - the active editor's, when it
+     * belongs to the chat's connection, otherwise that connection's default.
+     * <p>
+     * This is the same rule {@code AIChatControl.getExecutionContext(container)} applies when it
+     * builds the prompt, and reusing it here is the whole point: the model is told about whatever
+     * database that context is on, so Run has to land on the same one. Reading the connection's
+     * default context instead sends the query to the database the connection was opened with -
+     * {@code postgres}, typically - because browsing the navigator never moves it.
+     * <p>
+     * Must be called <em>before</em> a console is opened or activated: {@code getExecutionContext()}
+     * resolves to the active editor, and once the console is up, that editor is the console itself.
      */
     @Nullable
-    private static DBCExecutionContext resolveActiveContext(@Nullable DBPDataSourceContainer container) {
+    private DBCExecutionContext resolveChatContext() {
+        AIContextSettings settings = getContextSettings();
+        DBPDataSourceContainer container = settings == null ? null : settings.getDataSourceContainer();
         if (container == null) {
             return null;
+        }
+        DBCExecutionContext chatContext = getExecutionContext();
+        if (chatContext != null && chatContext.getDataSource() == container.getDataSource()) {
+            return chatContext;
         }
         DBPDataSource dataSource = container.getDataSource();
         return dataSource == null ? null : DBUtils.getDefaultContext(dataSource, false);
-    }
-
-    @Nullable
-    private static DBSObject resolveActiveTarget(@Nullable DBPDataSourceContainer container) {
-        if (container == null) {
-            return null;
-        }
-        DBPDataSource dataSource = container.getDataSource();
-        if (dataSource == null) {
-            return null;
-        }
-        DBCExecutionContext context = DBUtils.getDefaultContext(dataSource, false);
-        return context == null ? null : DBUtils.getSelectedObject(context);
     }
 
     /**
@@ -268,16 +275,13 @@ public abstract class AIChatControllerBase implements AIChatController {
      * default context, so it already points where the connection does, and re-pointing it would
      * move every other editor on that connection with it.
      */
-    private static void aimEditorAtActiveTarget(
+    private static void aimEditorAtTarget(
         @NotNull DBRProgressMonitor monitor,
         @NotNull SQLEditor editor,
-        @NotNull DBPDataSourceContainer container
+        @NotNull DBPDataSourceContainer container,
+        @Nullable DBSObject target
     ) {
-        if (!SQLEditorUtils.isOpenSeparateConnection(container)) {
-            return;
-        }
-        DBSObject target = resolveActiveTarget(container);
-        if (target == null) {
+        if (target == null || !SQLEditorUtils.isOpenSeparateConnection(container)) {
             return;
         }
         DBCExecutionContext editorContext = editor.getExecutionContext();
@@ -314,7 +318,11 @@ public abstract class AIChatControllerBase implements AIChatController {
         }
     }
 
-    private void openNewEditor(@NotNull Consumer<SQLEditor> consumer) {
+    private void openNewEditor(
+        @Nullable DBCExecutionContext sourceContext,
+        @Nullable DBSObject target,
+        @NotNull Consumer<SQLEditor> consumer
+    ) {
         AIContextSettings settings = getContextSettings();
         if (settings == null) {
             DBWorkbench.getPlatformUI().showError("Can't open editor", "Please set the active connection");
@@ -328,14 +336,18 @@ public abstract class AIChatControllerBase implements AIChatController {
         // object is what makes EditorUtils write default-catalog/default-schema onto the input,
         // which is what a separate-connection console adopts when it connects.
         SQLEditorUtils.openNewSqlConsoleAndTryConnect(
-            container, resolveActiveContext(container), resolveActiveTarget(container), editorOrNull -> {
+            container, sourceContext, target, editorOrNull -> {
             if (editorOrNull != null) {
                 consumer.accept(editorOrNull);
             }
         });
     }
 
-    private void openChatConsole(@NotNull Consumer<SQLEditor> consumer) {
+    private void openChatConsole(
+        @Nullable DBCExecutionContext sourceContext,
+        @Nullable DBSObject target,
+        @NotNull Consumer<SQLEditor> consumer
+    ) {
         AIContextSettings settings = getContextSettings();
         if (settings == null) {
             DBWorkbench.getPlatformUI().showError("Can't open editor", "Please set the active connection");
@@ -358,7 +370,7 @@ public abstract class AIChatControllerBase implements AIChatController {
         // object is what makes EditorUtils write default-catalog/default-schema onto the input,
         // which is what a separate-connection console adopts when it connects.
         SQLEditorUtils.openNewSqlConsoleAndTryConnect(
-            container, resolveActiveContext(container), resolveActiveTarget(container), editorOrNull -> {
+            container, sourceContext, target, editorOrNull -> {
             if (editorOrNull != null) {
                 editorOrNull.setPartProperty(CHAT_CONSOLE_PART_PROPERTY, Boolean.TRUE.toString());
                 consumer.accept(editorOrNull);
@@ -382,7 +394,11 @@ public abstract class AIChatControllerBase implements AIChatController {
         return null;
     }
 
-    private void findOrOpenEditor(@NotNull Consumer<SQLEditor> consumer) {
+    private void findOrOpenEditor(
+        @Nullable DBCExecutionContext sourceContext,
+        @Nullable DBSObject target,
+        @NotNull Consumer<SQLEditor> consumer
+    ) {
         AIContextSettings settings = getContextSettings();
         if (settings == null) {
             DBWorkbench.getPlatformUI().showError("Can't open editor", "Please set the active connection");
@@ -408,7 +424,7 @@ public abstract class AIChatControllerBase implements AIChatController {
             }
         }
 
-        openNewEditor(consumer);
+        openNewEditor(sourceContext, target, consumer);
     }
 
     private static boolean activateEditor(
