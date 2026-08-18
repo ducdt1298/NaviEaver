@@ -561,17 +561,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     }
 
     /**
-     * NaviEaver: read back by the session store so a restored tab reopens the same panels.
-     */
-    boolean isConditionsVisible() {
-        return conditionsVisible;
-    }
-
-    boolean isSortPanelVisible() {
-        return sortVisible;
-    }
-
-    /**
      * NaviEaver: applied once when a tab is restored after a restart. Kept separate from the
      * toggle handlers so restoring never fires the side effects of a user click.
      */
@@ -586,6 +575,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
     private void setConditionsVisible(boolean visible) {
         conditionsVisible = visible;
+        viewer.setFilterPanelsState(conditionsVisible, sortVisible);
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
         conditionsArea.setVisible(visible);
         filterToggle.setSelection(visible);
@@ -1223,6 +1213,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
     private void setSortVisible(boolean visible) {
         sortVisible = visible;
+        viewer.setFilterPanelsState(conditionsVisible, sortVisible);
         ((GridData) sortArea.getLayoutData()).exclude = !visible;
         sortArea.setVisible(visible);
         sortToggle.setSelection(visible);

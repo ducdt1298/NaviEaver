@@ -2455,6 +2455,22 @@ public class ResultSetViewer extends Viewer
     // Misc
 
     /**
+     * NaviEaver: mirrors the open/closed state of the Filter and Sort panels.
+     * <p>
+     * Cached rather than read from the panel at shutdown. dispose() runs from a dispose listener
+     * on the viewer's root composite, so whether the panel widget is still alive by then depends
+     * on SWT teardown order - and when it is not, both flags silently read false and the state is
+     * lost with no error anywhere. The panel pushes its state here whenever it changes instead.
+     */
+    private boolean filterConditionsPanelOpen;
+    private boolean sortPanelOpen;
+
+    void setFilterPanelsState(boolean conditionsOpen, boolean sortOpen) {
+        this.filterConditionsPanelOpen = conditionsOpen;
+        this.sortPanelOpen = sortOpen;
+    }
+
+    /**
      * NaviEaver: keeps the filter and sort of a tab that is open when the workbench shuts down, so
      * the restored tab comes back the way it was left.
      * <p>
@@ -2472,8 +2488,8 @@ public class ResultSetViewer extends Viewer
         try {
             DataFilterRegistry sessionRegistry = DataFilterRegistry.getSessionInstance();
             boolean closing = PlatformUI.isWorkbenchRunning() && PlatformUI.getWorkbench().isClosing();
-            boolean filterOpen = filtersPanel != null && !filtersPanel.isDisposed() && filtersPanel.isConditionsVisible();
-            boolean sortOpen = filtersPanel != null && !filtersPanel.isDisposed() && filtersPanel.isSortPanelVisible();
+            boolean filterOpen = filterConditionsPanelOpen;
+            boolean sortOpen = sortPanelOpen;
             if (closing && (model.getDataFilter().isDirty() || filterOpen || sortOpen)) {
                 sessionRegistry.saveDataFilter(dataContainer, model.getDataFilter(), filterOpen, sortOpen);
                 sessionRegistry.flushNow();
