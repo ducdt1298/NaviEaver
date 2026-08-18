@@ -109,11 +109,18 @@
                 <visibleWhen checkEnabled="true"/>
             </command>
         </menuContribution>
-        <menuContribution allPopups="false" locationURI="toolbar:dbeaver-general?after=sql_tools">
+        <!-- NaviEaver: anchored after the New Query item rather than the shared sql_tools
+             separator. Both this and ui.editors.sql target sql_tools, so the order came down to
+             bundle load order and AI landed to the left of New Query. Anchoring on the command id
+             pins it to the right of New Query; if the id ever stops resolving the item falls to the
+             end of the toolbar, which is the same side. -->
+        <menuContribution allPopups="false" locationURI="toolbar:dbeaver-general?after=org.jkiss.dbeaver.menu.sql.open">
+            <!-- Divider first: it now separates New Query from AI instead of trailing off the
+                 right-hand end of the toolbar. -->
+            <separator name="ai" visible="true"/>
             <command commandId="com.dbeaver.ai.chat.toggle" id="ai.dropdown.menu" style="pulldown">
                 <visibleWhen checkEnabled="true"/>
             </command>
-            <separator name="ai" visible="true"/>
         </menuContribution>
         <menuContribution allPopups="false" locationURI="menu:ai.dropdown.menu">
             <command commandId="org.jkiss.dbeaver.ui.ai.showCompletion"/>
