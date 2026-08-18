@@ -36,6 +36,9 @@ import org.jkiss.dbeaver.model.ai.AIConstants;
 import org.jkiss.dbeaver.model.ai.AIContextSettings;
 import org.jkiss.dbeaver.model.ai.utils.AIUtils;
 import org.jkiss.dbeaver.model.exec.DBCSession;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
+import org.jkiss.dbeaver.model.exec.DBCExecutionContextDefaults;
+import org.jkiss.dbeaver.model.exec.DBExecUtils;
 import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
 import org.jkiss.dbeaver.model.sql.SQLQueryListener;
 import org.jkiss.dbeaver.model.sql.SQLScriptElement;
@@ -44,6 +47,9 @@ import org.jkiss.dbeaver.model.sql.SqlJobResult;
 import org.jkiss.dbeaver.model.sql.parser.SQLParserContext;
 import org.jkiss.dbeaver.model.sql.parser.SQLRuleManager;
 import org.jkiss.dbeaver.model.sql.parser.SQLScriptParser;
+import org.jkiss.dbeaver.model.struct.DBSObject;
+import org.jkiss.dbeaver.model.struct.rdb.DBSCatalog;
+import org.jkiss.dbeaver.model.struct.rdb.DBSSchema;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.actions.AbstractDataSourceHandler;
@@ -74,8 +80,10 @@ public abstract class AIChatControllerBase implements AIChatController {
                     }
 
                     boolean dsConnected = DBUtils.initDataSource(
-                        monitor, container, e ->
-                            executeInEditor(monitor, editor, container, text, inNewConsole)
+                        monitor, container, e -> {
+                            aimEditorAtActiveTarget(monitor, editor, container);
+                            executeInEditor(monitor, editor, container, text, inNewConsole);
+                        }
                     );
                     if (!dsConnected && !CommonUtils.isEmpty(container.getConnectionError())) {
                         throw new DBException("Error connecting to '" + container.getName() + "':\n" + container.getConnectionError());
@@ -220,6 +228,92 @@ public abstract class AIChatControllerBase implements AIChatController {
         return new Region(0, text.length());
     }
 
+    /**
+     * NaviEaver: the catalog or schema the connection is currently pointed at - the same thing the
+     * schema selector on the toolbar shows, read through the same API
+     * ({@code SelectActiveSchemaHandler} does exactly this).
+     */
+    @Nullable
+    private static DBCExecutionContext resolveActiveContext(@Nullable DBPDataSourceContainer container) {
+        if (container == null) {
+            return null;
+        }
+        DBPDataSource dataSource = container.getDataSource();
+        return dataSource == null ? null : DBUtils.getDefaultContext(dataSource, false);
+    }
+
+    @Nullable
+    private static DBSObject resolveActiveTarget(@Nullable DBPDataSourceContainer container) {
+        if (container == null) {
+            return null;
+        }
+        DBPDataSource dataSource = container.getDataSource();
+        if (dataSource == null) {
+            return null;
+        }
+        DBCExecutionContext context = DBUtils.getDefaultContext(dataSource, false);
+        return context == null ? null : DBUtils.getSelectedObject(context);
+    }
+
+    /**
+     * NaviEaver: points an editor at the connection's active catalog/schema before running the
+     * generated SQL, so Run does not land on the wrong database.
+     * <p>
+     * Needed for two separate reasons. A freshly opened console gets its defaults from the editor
+     * input, which only carries them when a selected object was passed in - and a reused console
+     * keeps whatever schema it was last left on, because the reuse predicates match on the
+     * datasource container alone.
+     * <p>
+     * Deliberately a no-op on a shared connection: there the editor runs on the datasource's own
+     * default context, so it already points where the connection does, and re-pointing it would
+     * move every other editor on that connection with it.
+     */
+    private static void aimEditorAtActiveTarget(
+        @NotNull DBRProgressMonitor monitor,
+        @NotNull SQLEditor editor,
+        @NotNull DBPDataSourceContainer container
+    ) {
+        if (!SQLEditorUtils.isOpenSeparateConnection(container)) {
+            return;
+        }
+        DBSObject target = resolveActiveTarget(container);
+        if (target == null) {
+            return;
+        }
+        DBCExecutionContext editorContext = editor.getExecutionContext();
+        if (editorContext == null || DBUtils.getSelectedObject(editorContext) == target) {
+            return;
+        }
+        DBPDataSource dataSource = editorContext.getDataSource();
+        if (dataSource == null) {
+            return;
+        }
+
+        String targetCatalog = null;
+        String targetSchema = null;
+        if (target instanceof DBSSchema) {
+            targetSchema = target.getName();
+            DBSObject catalog = DBUtils.getParentOfType(DBSCatalog.class, target);
+            targetCatalog = catalog == null ? null : catalog.getName();
+        } else if (target instanceof DBSCatalog) {
+            targetCatalog = target.getName();
+        } else {
+            return;
+        }
+
+        // Pass the editor's current catalog as curCatalogName so a schema-only switch does not
+        // re-fire setDefaultCatalog, and so catalog-scoped schemas are looked up through it.
+        DBCExecutionContextDefaults<?, ?> defaults = editorContext.getContextDefaults();
+        DBSObject currentCatalog = defaults == null ? null : defaults.getDefaultCatalog();
+        String currentCatalogName = currentCatalog == null ? null : currentCatalog.getName();
+        try {
+            DBExecUtils.setExecutionContextDefaults(
+                monitor, dataSource, editorContext, targetCatalog, currentCatalogName, targetSchema);
+        } catch (DBException e) {
+            log.debug("Could not aim the AI chat editor at '" + target.getName() + "'", e);
+        }
+    }
+
     private void openNewEditor(@NotNull Consumer<SQLEditor> consumer) {
         AIContextSettings settings = getContextSettings();
         if (settings == null) {
@@ -230,7 +324,11 @@ public abstract class AIChatControllerBase implements AIChatController {
         if (container == null) {
             return;
         }
-        SQLEditorUtils.openNewSqlConsoleAndTryConnect(container, editorOrNull -> {
+        // Open the console already aimed at the connection's active catalog/schema: the selected
+        // object is what makes EditorUtils write default-catalog/default-schema onto the input,
+        // which is what a separate-connection console adopts when it connects.
+        SQLEditorUtils.openNewSqlConsoleAndTryConnect(
+            container, resolveActiveContext(container), resolveActiveTarget(container), editorOrNull -> {
             if (editorOrNull != null) {
                 consumer.accept(editorOrNull);
             }
@@ -256,7 +354,11 @@ public abstract class AIChatControllerBase implements AIChatController {
             consumer.accept(chatConsole);
             return;
         }
-        SQLEditorUtils.openNewSqlConsoleAndTryConnect(container, editorOrNull -> {
+        // Open the console already aimed at the connection's active catalog/schema: the selected
+        // object is what makes EditorUtils write default-catalog/default-schema onto the input,
+        // which is what a separate-connection console adopts when it connects.
+        SQLEditorUtils.openNewSqlConsoleAndTryConnect(
+            container, resolveActiveContext(container), resolveActiveTarget(container), editorOrNull -> {
             if (editorOrNull != null) {
                 editorOrNull.setPartProperty(CHAT_CONSOLE_PART_PROPERTY, Boolean.TRUE.toString());
                 consumer.accept(editorOrNull);
