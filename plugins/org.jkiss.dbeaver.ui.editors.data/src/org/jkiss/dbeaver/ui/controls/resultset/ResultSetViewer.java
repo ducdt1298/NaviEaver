@@ -102,6 +102,7 @@ import org.jkiss.dbeaver.ui.controls.resultset.handler.*;
 import org.jkiss.dbeaver.ui.controls.resultset.internal.ResultSetMessages;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.ResultSetPanelDescriptor;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.aggregate.AggregateColumnsPanel;
+import org.jkiss.dbeaver.ui.controls.resultset.panel.ddl.DDLPreviewPanel;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.valueviewer.ValueViewerPanel;
 import org.jkiss.dbeaver.ui.controls.resultset.valuefilter.FilterValueEditPopup;
 import org.jkiss.dbeaver.ui.controls.resultset.view.EmptyPresentation;
@@ -188,6 +189,9 @@ public class ResultSetViewer extends Viewer
     private final Composite presentationPanel;
 
     private final List<ToolBarManager> toolbarList = new ArrayList<>();
+    // NaviEaver: status-bar panel toggles owned by this viewer (see PanelToggleAction).
+    private PanelToggleAction valuePanelToggle;
+    private PanelToggleAction ddlPanelToggle;
     private Composite statusBar;
     private StatusLabel statusLabel;
     private ActiveStatusMessage rowCountLabel;
@@ -1152,6 +1156,14 @@ public class ResultSetViewer extends Viewer
         // their checked state mirrors the actual panel visibility — without this they
         // only update when the user clicks them and drift out of sync if the panel is
         // closed via its tab X or via another action.
+        if (valuePanelToggle != null) {
+            valuePanelToggle.syncState();
+        }
+        if (ddlPanelToggle != null) {
+            ddlPanelToggle.syncState();
+        }
+        // Still needed for the *contributed* toggles - the panel context menu built by
+        // fillPanelsMenu() uses CommandContributionItem, which can only be refreshed this way.
         ICommandService commandService = site.getService(ICommandService.class);
         if (commandService != null) {
             commandService.refreshElements(ResultSetHandlerTogglePanel.CMD_TOGGLE_PANEL, null);
@@ -2258,11 +2270,29 @@ public class ResultSetViewer extends Viewer
 
         ToolBarManager ddlToolBarManager = new ToolBarManager(SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
         menuService.populateContributionManager(ddlToolBarManager, "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.ddl");
+        // NaviEaver: built here rather than contributed from plugin.xml. As declarative
+        // <command style="toggle"> entries their checked state could only be driven through
+        // ICommandService.refreshElements -> IElementUpdater, which never reached this handler, so
+        // the buttons only ever flipped themselves on click and drifted out of sync with the
+        // panels. Owning the actions lets updatePanelsButtons() call setChecked() directly.
+        valuePanelToggle = addPanelToggle(ddlToolBarManager, ValueViewerPanel.PANEL_ID);
+        ddlPanelToggle = addPanelToggle(ddlToolBarManager, DDLPreviewPanel.PANEL_ID);
         ddlToolBarManager.update(true);
         ToolBar ddlBar = ddlToolBarManager.createControl(this.statusBar);
         ddlBar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_END | GridData.VERTICAL_ALIGN_CENTER));
         CSSUtils.markConnectionTypeColor(ddlBar);
         toolbarList.add(ddlToolBarManager);
+
+        // NaviEaver: the status bar is built after the presentation has already restored its panels
+        // (and, with FEATURE_DECORATE_ON_DEMAND, only on the first Activate), so the Value/DDL
+        // toggles miss every refreshElements() that ran while they did not exist yet. Sync them
+        // once now that they do. Async because the contribution items only get their widgets after
+        // ToolBarManager.createControl returns to the event loop.
+        UIUtils.asyncExec(() -> {
+            if (!this.statusBar.isDisposed()) {
+                updatePanelsButtons();
+            }
+        });
 
         statusBarLayoutJob.schedule(10);
     }
@@ -5481,6 +5511,54 @@ public class ResultSetViewer extends Viewer
             }
             List<IContributionItem> items = rsv.fillPanelsMenu();
             return items.toArray(new IContributionItem[0]);
+        }
+    }
+
+    /**
+     * Adds a status-bar toggle for one panel. Label, icon and tooltip come from the panel
+     * descriptor so the button always matches what the panel calls itself.
+     */
+    @Nullable
+    private PanelToggleAction addPanelToggle(@NotNull ToolBarManager toolBar, @NotNull String panelId) {
+        ResultSetPanelDescriptor descriptor = ResultSetPresentationRegistry.getInstance().getPanel(panelId);
+        if (descriptor == null) {
+            log.debug("Panel '" + panelId + "' not registered - no status bar toggle for it");
+            return null;
+        }
+        PanelToggleAction action = new PanelToggleAction(descriptor);
+        ActionContributionItem item = new ActionContributionItem(action);
+        // Render as icon + text, matching the rest of this right-edge toolbar
+        item.setMode(ActionContributionItem.MODE_FORCE_TEXT);
+        toolBar.add(item);
+        return action;
+    }
+
+    /**
+     * NaviEaver: a status-bar on/off button for a single result-set panel. JFace sets the action's
+     * checked state from the widget before {@link #run()} is called, so run() finishes by pulling
+     * the state back from the panel - a click that only brings an already-open panel to the front
+     * must leave the button switched on.
+     */
+    private class PanelToggleAction extends Action {
+        private final String panelId;
+
+        PanelToggleAction(@NotNull ResultSetPanelDescriptor descriptor) {
+            super(descriptor.getLabel(), AS_CHECK_BOX);
+            this.panelId = descriptor.getId();
+            setImageDescriptor(DBeaverIcons.getImageDescriptor(descriptor.getIcon()));
+            if (!CommonUtils.isEmpty(descriptor.getDescription())) {
+                setToolTipText(descriptor.getDescription());
+            }
+        }
+
+        @Override
+        public void run() {
+            ResultSetHandlerTogglePanel.togglePanel(ResultSetViewer.this, panelId);
+            syncState();
+        }
+
+        void syncState() {
+            setChecked(isPanelsVisible() && isPanelVisible(panelId));
         }
     }
 

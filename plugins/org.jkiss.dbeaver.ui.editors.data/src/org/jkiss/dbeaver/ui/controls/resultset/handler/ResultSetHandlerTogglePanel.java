@@ -21,9 +21,13 @@ import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.commands.IParameterValues;
 import org.eclipse.ui.IWorkbenchPart;
+import org.eclipse.ui.IWorkbenchPartSite;
 import org.eclipse.ui.commands.IElementUpdater;
 import org.eclipse.ui.handlers.HandlerUtil;
 import org.eclipse.ui.menus.UIElement;
+import org.eclipse.ui.services.IServiceLocator;
+import org.jkiss.code.NotNull;
+import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.ui.DataEditorFeatures;
 import org.jkiss.dbeaver.ui.controls.resultset.IResultSetController;
 import org.jkiss.dbeaver.ui.controls.resultset.ResultSetPresentationRegistry;
@@ -62,7 +66,14 @@ public class ResultSetHandlerTogglePanel extends AbstractHandler implements IEle
     }
 
     private static void toggleResultsPanel(IResultSetController resultSet, String panelId) {
-        ResultSetViewer rsv = (ResultSetViewer) resultSet;
+        togglePanel((ResultSetViewer) resultSet, panelId);
+    }
+
+    /**
+     * Shared by this handler and by the status-bar toggles that {@code ResultSetViewer} builds
+     * itself, so both entry points agree on what a click means.
+     */
+    public static void togglePanel(@NotNull ResultSetViewer rsv, @NotNull String panelId) {
         boolean isVisible = rsv.isPanelsVisible() && rsv.isPanelVisible(panelId);
 
         if (isVisible && !rsv.isPanelActive(panelId)) {
@@ -99,7 +110,7 @@ public class ResultSetHandlerTogglePanel extends AbstractHandler implements IEle
                     element.setTooltip(panel.getDescription());
                 }
             }
-            IWorkbenchPart workbenchPart = element.getServiceLocator().getService(IWorkbenchPart.class);
+            IWorkbenchPart workbenchPart = resolvePart(element);
             if (workbenchPart != null) {
                 IResultSetController resultSet = ResultSetHandlerMain.getActiveResultSet(workbenchPart);
                 if (resultSet instanceof ResultSetViewer rsv) {
@@ -110,6 +121,26 @@ public class ResultSetHandlerTogglePanel extends AbstractHandler implements IEle
                 }
             }
         }
+    }
+
+    /**
+     * NaviEaver: the service locator behind a contributed toolbar/menu element is the part site, and
+     * {@code IServiceLocator.getService(IWorkbenchPart.class)} does not resolve through it - it
+     * returns null, which silently skipped {@link UIElement#setChecked} and left the Value/DDL
+     * toggles stuck on whatever state SWT gave them when they were clicked. Ask the site for its
+     * part directly, the way {@code ResultSetHandlerToggleMode} already does, and keep the service
+     * lookup only as a fallback for locators that are not a part site.
+     */
+    @Nullable
+    private static IWorkbenchPart resolvePart(@NotNull UIElement element) {
+        IServiceLocator locator = element.getServiceLocator();
+        if (locator == null) {
+            return null;
+        }
+        if (locator instanceof IWorkbenchPartSite partSite) {
+            return partSite.getPart();
+        }
+        return locator.getService(IWorkbenchPart.class);
     }
 
     public static class PanelIdParameterValues implements IParameterValues {
