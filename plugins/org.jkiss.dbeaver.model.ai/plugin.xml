@@ -17,13 +17,10 @@
             default="true"
             supportsFunctions="true"
             fallbacks="openai-pro"/>
-        <completionEngine id="copilot"
-            label="Github Copilot"
-            icon="icons/engine_copilot.svg"
-            class="org.jkiss.dbeaver.model.ai.engine.copilot.CopilotCompletionEngine"
-            properties="org.jkiss.dbeaver.model.ai.engine.copilot.CopilotProperties"
-            supportsFunctions="false"
-            fallbacks="copilot-pro"/>
+        <!-- NaviEaver: the GitHub Copilot engine is not registered. This fork talks to a local
+             OpenAI-compatible adapter only, and Copilot would be the one engine a user could
+             pick that cannot reach it. The implementation is left in the bundle so that merges
+             with upstream stay clean - only the registration is dropped. -->
     </extension>
 
     <extension point="com.dbeaver.ai.assistant">
