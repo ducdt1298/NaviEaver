@@ -195,6 +195,23 @@ class DataFilterRegistry {
         private boolean anyConstraint; // means OR condition
         private String order;
         private String where;
+        // NaviEaver: open/closed state of the Navicat-style Filter and Sort panels, so a restored
+        // tab comes back with the same panels showing. Only meaningful in the session store.
+        private boolean filterPanelOpen;
+        private boolean sortPanelOpen;
+
+        public boolean isFilterPanelOpen() {
+            return filterPanelOpen;
+        }
+
+        public boolean isSortPanelOpen() {
+            return sortPanelOpen;
+        }
+
+        void setPanelState(boolean filterPanelOpen, boolean sortPanelOpen) {
+            this.filterPanelOpen = filterPanelOpen;
+            this.sortPanelOpen = sortPanelOpen;
+        }
 
         SavedDataFilter() {
 
@@ -331,10 +348,25 @@ class DataFilterRegistry {
     }
 
     void saveDataFilter(@NotNull DBSDataContainer object, @NotNull DBDDataFilter dataFilter) {
+        saveDataFilter(object, dataFilter, false, false);
+    }
+
+    /**
+     * NaviEaver: session-store variant that also records whether the Filter and Sort panels were
+     * open. An open panel is worth restoring even when nothing is filtered or sorted yet, so the
+     * entry is written when either panel is open, not only when the filter is dirty.
+     */
+    void saveDataFilter(
+        @NotNull DBSDataContainer object,
+        @NotNull DBDDataFilter dataFilter,
+        boolean filterPanelOpen,
+        boolean sortPanelOpen
+    ) {
         String objectId = makeObjectId(object);
         synchronized (savedFilters) {
-            if (dataFilter.isDirty()) {
+            if (dataFilter.isDirty() || filterPanelOpen || sortPanelOpen) {
                 SavedDataFilter newStates = new SavedDataFilter(object.getDataSource(), dataFilter);
+                newStates.setPanelState(filterPanelOpen, sortPanelOpen);
                 savedFilters.put(objectId, newStates);
             } else {
                 savedFilters.remove(objectId);
@@ -470,6 +502,8 @@ class DataFilterRegistry {
                             xml.addAttribute("anyConstraint", sdf.anyConstraint);
                             if (!CommonUtils.isEmpty(sdf.order)) xml.addAttribute("order", sdf.order);
                             if (!CommonUtils.isEmpty(sdf.where)) xml.addAttribute("where", sdf.where);
+                            if (sdf.filterPanelOpen) xml.addAttribute("filterPanelOpen", true);
+                            if (sdf.sortPanelOpen) xml.addAttribute("sortPanelOpen", true);
                             Map<DBSAttributeBase, String> attrsInfo = collectAttrsInfo(xml, sdf);
                             for (Map.Entry<String, DBDAttributeConstraintBase> attrCE : sdf.constraints.entrySet()) {
                                 try (var ignored3 = xml.startElement("constraint")) {
@@ -565,6 +599,8 @@ class DataFilterRegistry {
                     curSavedDataFilter.anyConstraint = CommonUtils.toBoolean(attributes.getValue("anyConstraint"));
                     curSavedDataFilter.where = attributes.getValue("where");
                     curSavedDataFilter.order = attributes.getValue("order");
+                    curSavedDataFilter.filterPanelOpen = CommonUtils.toBoolean(attributes.getValue("filterPanelOpen"));
+                    curSavedDataFilter.sortPanelOpen = CommonUtils.toBoolean(attributes.getValue("sortPanelOpen"));
                     String objectId = attributes.getValue("objectId");
                     savedFilters.put(objectId, curSavedDataFilter);
                     attrsInfo = null;

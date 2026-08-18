@@ -560,6 +560,30 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         filtersText = headerToolbar;
     }
 
+    /**
+     * NaviEaver: read back by the session store so a restored tab reopens the same panels.
+     */
+    boolean isConditionsVisible() {
+        return conditionsVisible;
+    }
+
+    boolean isSortPanelVisible() {
+        return sortVisible;
+    }
+
+    /**
+     * NaviEaver: applied once when a tab is restored after a restart. Kept separate from the
+     * toggle handlers so restoring never fires the side effects of a user click.
+     */
+    void restorePanelState(boolean filterOpen, boolean sortOpen) {
+        if (filterOpen) {
+            setConditionsVisible(true);
+        }
+        if (sortOpen) {
+            setSortVisible(true);
+        }
+    }
+
     private void setConditionsVisible(boolean visible) {
         conditionsVisible = visible;
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;

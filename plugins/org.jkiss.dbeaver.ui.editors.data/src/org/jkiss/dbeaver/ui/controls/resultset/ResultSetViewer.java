@@ -2472,8 +2472,10 @@ public class ResultSetViewer extends Viewer
         try {
             DataFilterRegistry sessionRegistry = DataFilterRegistry.getSessionInstance();
             boolean closing = PlatformUI.isWorkbenchRunning() && PlatformUI.getWorkbench().isClosing();
-            if (closing && model.getDataFilter().isDirty()) {
-                sessionRegistry.saveDataFilter(dataContainer, model.getDataFilter());
+            boolean filterOpen = filtersPanel != null && !filtersPanel.isDisposed() && filtersPanel.isConditionsVisible();
+            boolean sortOpen = filtersPanel != null && !filtersPanel.isDisposed() && filtersPanel.isSortPanelVisible();
+            if (closing && (model.getDataFilter().isDirty() || filterOpen || sortOpen)) {
+                sessionRegistry.saveDataFilter(dataContainer, model.getDataFilter(), filterOpen, sortOpen);
                 sessionRegistry.flushNow();
             } else {
                 sessionRegistry.removeDataFilter(dataContainer);
@@ -4461,8 +4463,19 @@ public class ResultSetViewer extends Viewer
         // and consuming the entry here is what keeps this from behaving like a saved default.
         DataFilterRegistry.SavedDataFilter savedConfig =
             DataFilterRegistry.getSessionInstance().consumeSavedConfig(dataContainer);
-        if (savedConfig == null) {
-            // Restore data filter
+        if (savedConfig != null) {
+            // Applied on the UI thread once the panel exists; the viewer is still being built here.
+            final boolean filterOpen = savedConfig.isFilterPanelOpen();
+            final boolean sortOpen = savedConfig.isSortPanelOpen();
+            if (filterOpen || sortOpen) {
+                UIUtils.asyncExec(() -> {
+                    if (filtersPanel != null && !filtersPanel.isDisposed()) {
+                        filtersPanel.restorePanelState(filterOpen, sortOpen);
+                    }
+                });
+            }
+        } else {
+            // Nothing from this session - fall back to the filter the user saved as a default.
             savedConfig = DataFilterRegistry.getInstance().getSavedConfig(dataContainer);
         }
         if (savedConfig != null) {
