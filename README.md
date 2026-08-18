@@ -11,7 +11,7 @@ with a JDBC driver. This README only covers what is **different**.
 
 | | |
 |---|---|
-| Version | NaviEaver **0.0.5** on DBeaver engine **26.1.5** |
+| Version | NaviEaver **0.1.0** on DBeaver engine **26.1.5** |
 | Platform | Eclipse RCP / OSGi · Java 21 · 152 plugins |
 | Built for | **Windows** (the scheduler and tray features are win32-gated) |
 | Licence | Apache 2.0, same as upstream |
@@ -111,7 +111,7 @@ plugins/     ~152 OSGi bundles - model (headless) and .ui pairs
 features/    Eclipse feature descriptors
 product/     the .product definition, brand assets, launcher config
 test/        Tycho eclipse-test-plugin modules
-tools/       brand-icon rendering, exe icon patcher, build wrappers
+tools/       brand-icon rendering, exe icon patcher, build wrappers, tools/checks/
 docs/        code style, licence header, upstream developer notes
 ```
 

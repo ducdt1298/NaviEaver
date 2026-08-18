@@ -893,7 +893,7 @@ public class ApplicationWorkbenchWindowAdvisor extends IDEWorkbenchWindowAdvisor
 
     @NotNull
     protected String computeProductTitle() {
-        return "NaviEaver 0.0.5 (Powered by DBeaver)";
+        return "NaviEaver 0.1.0 (Powered by DBeaver)";
     }
 
 }
