@@ -2656,18 +2656,35 @@ public class UIUtils {
         applyFont(control, BaseThemeSettings.instance.monospaceFont);
     }
 
+    /**
+     * NaviEaver: the layout used to run <em>before</em> {@code setFont}, so every widget ended up
+     * with a new font and geometry measured for the old one. On a ToolBar that shows item text -
+     * the result set status bar's Record / Value / DDL toggles - the items kept their old widths
+     * and Windows truncated the labels to "Rec...", "Val...", "D...". It only happened once the
+     * user had picked a non-default main font, and looked intermittent because this runs on theme
+     * and presentation changes, with any later resize appearing to "fix" it.
+     * <p>
+     * Fonts are now set across the whole subtree first, and the layout runs once afterwards.
+     */
     public static void applyFont(@Nullable Control control, @NotNull Font font) {
         if (control == null || control.isDisposed() || mainFontIsDefault()) {
             return;
         }
+        setFontRecursive(control, font);
         if (control instanceof Composite comp) {
-            comp.layout();
+            // changed=true, all=true: flush the cached sizes the old font produced.
+            comp.layout(true, true);
+        }
+    }
+
+    private static void setFontRecursive(@Nullable Control control, @NotNull Font font) {
+        if (control == null || control.isDisposed()) {
+            return;
         }
         control.setFont(font);
-
-        if (control instanceof Composite) {
-            for (Control element : ((Composite) control).getChildren()) {
-                applyFont(element, font);
+        if (control instanceof Composite comp) {
+            for (Control child : comp.getChildren()) {
+                setFontRecursive(child, font);
             }
         }
     }

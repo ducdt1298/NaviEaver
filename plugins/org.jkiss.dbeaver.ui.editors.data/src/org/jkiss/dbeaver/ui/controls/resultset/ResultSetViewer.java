@@ -2066,6 +2066,14 @@ public class ResultSetViewer extends Viewer
                 boolean changed = false;
                 for (ToolBarManager toolbarManager : toolbarList) {
                     ToolBar toolbar = toolbarManager.getControl();
+                    // NaviEaver: RowData(0, 0) collapses an empty toolbar inside the left cluster,
+                    // which is a RowLayout. The right-edge toggle toolbar is a child of the status
+                    // bar's GridLayout instead, and overwriting its GridData dropped both the END
+                    // alignment and the width protection - GridLayout then squeezed the column and
+                    // the ToolBar truncated its labels to "Rec...", "Val...", "D...".
+                    if (!(toolbar.getParent().getLayout() instanceof RowLayout)) {
+                        continue;
+                    }
                     boolean wasCollapsed = toolbar.getLayoutData() != null;
                     toolbar.setLayoutData(toolbar.getItemCount() > 0 ? null : new RowData(0, 0));
                     boolean nowCollapsed = toolbar.getLayoutData() != null;
