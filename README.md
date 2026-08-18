@@ -59,14 +59,20 @@ network handlers and referenced key/certificate files, as one passphrase-encrypt
 There is no hand-rolled file format: the payload is DBeaver's own `data-sources.json`, written and
 read back through the registry's normal serialization path.
 
-### AI assistant — local endpoint only
+### AI assistant — with a local adapter engine
 
-The AI Chat and its engines are upstream's, restored intact, but only the **OpenAI** engine is
-registered and it defaults to `http://localhost:4924/v1` — a companion desktop app that exposes
-several AI providers as an OpenAI-compatible server. No API key needed; no request
-leaves the machine except through that endpoint.
+The AI Chat and its engines are upstream's, restored intact and unmodified: **OpenAI** and
+**GitHub Copilot** behave exactly as they do in DBeaver.
 
-Point the "API base URL" field anywhere else if you would rather use a real OpenAI account.
+Alongside them is a third engine, **AI Assist Adapter**, pointing at
+`http://localhost:4924/v1` — a companion desktop app that exposes several AI
+providers as an OpenAI-compatible server. It is
+wire-compatible with OpenAI, so it inherits the whole implementation and only replaces three
+defaults: base URL, a placeholder token (the adapter does not authenticate) and a context
+window size, since the adapter's model names are not in OpenAI's known-model table.
+
+Kept as its own entry rather than repointing the OpenAI engine at localhost, so picking
+"OpenAI" means what it says.
 
 ---
 

@@ -20,7 +20,6 @@ import com.google.gson.annotations.SerializedName;
 import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
-import org.jkiss.dbeaver.model.ai.AIConstants;
 import org.jkiss.dbeaver.model.ai.AIConfigurationProfile;
 import org.jkiss.dbeaver.model.ai.engine.AIModel;
 import org.jkiss.dbeaver.model.ai.engine.AIModelFeature;
@@ -34,9 +33,6 @@ import org.jkiss.dbeaver.runtime.DBWorkbench;
 import java.util.Map;
 
 public class OpenAIProperties extends BaseAIEngineProperties implements OpenAIBaseProperties {
-    // NaviEaver: sent as "Authorization: Bearer ..." and ignored by the local adapter.
-    private static final String ADAPTER_PLACEHOLDER_TOKEN = "navieaver-local-adapter";
-
     private static final String GPT_BASE_URL = "gpt.base_url";
     private static final String GPT_TOKEN = "gpt.token";
     private static final String GPT_MODEL = "gpt.model";
@@ -80,12 +76,6 @@ public class OpenAIProperties extends BaseAIEngineProperties implements OpenAIBa
     @Override
     @Property(order = 1, password = true, required = true)
     public String getToken() {
-        if (token == null || token.isEmpty()) {
-            // NaviEaver: the local adapter does not authenticate, but OpenAIEngine.createClient()
-            // refuses to build a client without a token and isValidConfiguration() reports the
-            // engine as unconfigured. Hand out a placeholder so the adapter works out of the box.
-            return ADAPTER_PLACEHOLDER_TOKEN;
-        }
         return token;
     }
 
@@ -145,11 +135,7 @@ public class OpenAIProperties extends BaseAIEngineProperties implements OpenAIBa
 
         return OpenAIModels.getModelByName(getModel())
             .map(AIModel::contextWindowSize)
-            // NaviEaver: a local adapter advertises names that are never in KNOWN_MODELS, and
-            // OpenAIEngine.getContextWindowSize() throws outright when this is null - so the
-            // engine would be unusable until the user guessed a number. Fall back to the
-            // model layer's own default instead; the field still overrides it.
-            .orElse(AIConstants.DEFAULT_CONTEXT_WINDOW_SIZE);
+            .orElse(null);
     }
 
     public void setContextWindowSize(@Nullable Integer contextWindowSize) {

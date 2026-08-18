@@ -258,21 +258,27 @@ merges stay cheap.
   `<modules>` block — easy to miss), one in [test/pom.xml](test/pom.xml), and plugin entries in
   the runtime, ui and test features. The `<colorDefinition>` pair for `aiSuggestion` came back
   with upstream's `ui.editors.sql/plugin.xml`.
-- **Only the OpenAI engine is registered.** The `copilot` `<completionEngine>` and its
-  `propertyConfigurator` are commented out in the two plugin.xml files; the implementation is
-  left in the bundle so merges stay clean.
-- **It talks to [ai-assist-adapter](../ai-assist-adapter)**, a separate Electron app that
-  exposes several AI providers as an OpenAI-compatible server on
-  `http://localhost:4924/v1`. Three fork edits make that work out of the box, all in
-  `model.ai/.../engine/openai/`:
-  - `OpenAIClientResponses.OPENAI_ENDPOINT` defaults to the adapter. Four call sites fall back
-    to this constant, so one change covers the properties default, the engine, the configurator
-    placeholder and `DDAIEngineProperties`.
-  - `OpenAIProperties.getToken()` returns a placeholder when unset —
-    `OpenAIEngine.createClient()` throws on an empty token and the adapter does not authenticate.
-  - `OpenAIProperties.getContextWindowSize()` falls back to
-    `AIConstants.DEFAULT_CONTEXT_WINDOW_SIZE`. Adapter model names are never in `KNOWN_MODELS`,
-    and `OpenAIEngine.getContextWindowSize()` throws outright on null.
+- **Three engines are registered.** Upstream's `openai` and `copilot` are left exactly as they
+  come - the OpenAI engine files are byte-identical to the 26.1.5 tag, so they never conflict.
+  The fork adds a third, `ai-assist-adapter`, in the new fork-owned package
+  `model.ai/.../engine/adapter/`: `AIAssistAdapterEngine extends OpenAIEngine<AIAssistAdapterProperties>`
+  (empty apart from the constructor - it is wire-compatible) and `AIAssistAdapterProperties extends
+  OpenAIProperties`, overriding only `getBaseUrl()`, `getToken()` and `getContextWindowSize()`.
+  The UI reuses `OpenAiConfigurator`, which is generic over `PROPERTIES extends OpenAIProperties`.
+  Because the package is new, `Export-Package` in the model.ai MANIFEST carries one fork line.
+  An earlier version instead repointed `OPENAI_ENDPOINT` at localhost and had `getToken()` hand
+  out a placeholder - **do not go back to that**: it made "OpenAI" silently mean something else,
+  and put fork edits in three upstream files that churn every release.
+- **The adapter engine talks to [ai-assist-adapter](../ai-assist-adapter)**, a separate Electron
+  app exposing several AI providers as an OpenAI-compatible server on
+  `http://localhost:4924/v1`. The three overrides in `AIAssistAdapterProperties` are each there
+  because the inherited behaviour would otherwise break the engine:
+  - `getBaseUrl()` — the parent falls back to OpenAI's own endpoint when nothing is set.
+  - `getToken()` — `OpenAIEngine.createClient()` throws on an empty token and
+    `isValidConfiguration()` reports the engine as unconfigured, but the adapter does not
+    authenticate, so a placeholder is handed out.
+  - `getContextWindowSize()` — adapter model names are never in `KNOWN_MODELS`, and
+    `OpenAIEngine.getContextWindowSize()` throws outright on null.
 - **The adapter side matters too.** DBeaver drives `POST {base}/responses`, not
   `/v1/chat/completions`, and its SSE reader only understands Responses events — so the adapter
   grew a `/v1/responses` endpoint (its 1.9.0). It also has to advertise `gpt-`-prefixed model

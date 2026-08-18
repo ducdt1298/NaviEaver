@@ -39,11 +39,7 @@ import java.util.stream.Stream;
 public class OpenAIClientResponses extends OpenAiClientBase {
     private static final Log log = Log.getLog(OpenAIClientResponses.class);
 
-    // NaviEaver: this fork ships against a local OpenAI-compatible adapter rather than
-    // OpenAI itself, so the default endpoint is the adapter. Everything that falls back to
-    // this constant - the properties default, the engine, the configurator placeholder -
-    // follows. Users can still point the "API base URL" field anywhere they like.
-    public static final String OPENAI_ENDPOINT = "http://localhost:4924/v1/";
+    public static final String OPENAI_ENDPOINT = "https://api.openai.com/v1/";
     private static final Set<String> MODELS_WITHOUT_TEMPERATURE = new HashSet<>();
 
     private final OpenAIClientChat backupClient;
