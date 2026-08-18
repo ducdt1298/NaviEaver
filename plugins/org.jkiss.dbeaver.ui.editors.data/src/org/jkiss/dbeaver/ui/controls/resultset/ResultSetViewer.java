@@ -101,6 +101,8 @@ import org.jkiss.dbeaver.ui.controls.resultset.colors.ResetRowColorAction;
 import org.jkiss.dbeaver.ui.controls.resultset.handler.*;
 import org.jkiss.dbeaver.ui.controls.resultset.internal.ResultSetMessages;
 import org.jkiss.dbeaver.ui.controls.resultset.panel.ResultSetPanelDescriptor;
+import org.jkiss.dbeaver.ui.controls.resultset.panel.aggregate.AggregateColumnsPanel;
+import org.jkiss.dbeaver.ui.controls.resultset.panel.valueviewer.ValueViewerPanel;
 import org.jkiss.dbeaver.ui.controls.resultset.valuefilter.FilterValueEditPopup;
 import org.jkiss.dbeaver.ui.controls.resultset.view.EmptyPresentation;
 import org.jkiss.dbeaver.ui.controls.resultset.view.ErrorPresentation;
@@ -143,6 +145,12 @@ public class ResultSetViewer extends Viewer
     private static final String TOOLBAR_GROUP_ADDITIONS = IWorkbenchActionConstants.MB_ADDITIONS;
 
     private static final String SETTINGS_SECTION_PRESENTATIONS = "presentations";
+    /**
+     * NaviEaver: one-shot marker for {@link #migrateAutoOpenedCalcPanel}. Deliberately a scalar key
+     * on the "presentations" section rather than a sub-section - {@link #loadPresentationSettings()}
+     * iterates sub-sections only, so it can never be mistaken for a presentation id.
+     */
+    private static final String PROP_CALC_PANEL_MIGRATED = "navieaver.calcPanelAutoOpenMigrated";
 
     private static final String TOOLBAR_EDIT_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status.editCmds";
     private static final String TOOLBAR_CONTRIBUTION_ID = "toolbar:org.jkiss.dbeaver.ui.controls.resultset.status";
@@ -1208,8 +1216,51 @@ public class ResultSetViewer extends Viewer
         }
     }
 
+    /**
+     * NaviEaver one-time migration. Upstream {@code activateDefaultPanels} fell back to
+     * {@code availablePanels.getFirst()} whenever nothing was enabled; that list is sorted by
+     * label, so the pick was always "Calc" ({@code column-aggregate}). Every editor therefore
+     * persisted a Calc tab nobody asked for, which appeared as soon as the panel container was
+     * shown. The fallback is now gated (see {@link #activateDefaultPanels}), but the id is already
+     * on disk in existing workspaces - strip it once.
+     * <p>
+     * Works directly on the {@link IDialogSettings} tree rather than on the parsed
+     * {@link PresentationSettings}, because this may be the only writer in the session:
+     * {@link #savePresentationSettings()} is reached from {@code setActivePanel} / {@code showPanels},
+     * and neither runs when the purge leaves no panels enabled. Persisting the flag while leaving a
+     * stale id on disk would make Calc immortal.
+     * <p>
+     * The flag is written unconditionally - it marks idempotence, not "a purge happened". Writing
+     * it only on a hit would re-purge a workspace where the user later opens Calc deliberately.
+     */
+    private static void migrateAutoOpenedCalcPanel(@NotNull IDialogSettings pSections) {
+        if (pSections.getBoolean(PROP_CALC_PANEL_MIGRATED)) {
+            return;
+        }
+        pSections.put(PROP_CALC_PANEL_MIGRATED, true);
+        for (IDialogSettings pSection : ArrayUtils.safeArray(pSections.getSections())) {
+            String panelIdList = pSection.get("enabledPanelIds");
+            if (CommonUtils.isEmpty(panelIdList)) {
+                continue;
+            }
+            List<String> panelIds = new ArrayList<>(Arrays.asList(panelIdList.split(",")));
+            if (!panelIds.remove(AggregateColumnsPanel.PANEL_ID)) {
+                continue;
+            }
+            pSection.put("enabledPanelIds", CommonUtils.joinStrings(",", panelIds));
+            if (AggregateColumnsPanel.PANEL_ID.equals(pSection.get("activePanelId"))) {
+                pSection.put("activePanelId", panelIds.isEmpty() ? "" : panelIds.getFirst());
+            }
+            if (panelIds.isEmpty()) {
+                // Don't restore an empty panel container on the next open.
+                pSection.put("panelsVisible", false);
+            }
+        }
+    }
+
     private void loadPresentationSettings() {
         IDialogSettings pSections = ResultSetUtils.getViewerSettings(SETTINGS_SECTION_PRESENTATIONS);
+        migrateAutoOpenedCalcPanel(pSections);
         for (IDialogSettings pSection : ArrayUtils.safeArray(pSections.getSections())) {
             String pId = pSection.getName();
             ResultSetPresentationDescriptor presentation = ResultSetPresentationRegistry.getInstance().getPresentation(pId);
@@ -1297,11 +1348,18 @@ public class ResultSetViewer extends Viewer
             if (panelTab != null) {
                 if (setActive) {
                     panelFolder.setSelection(panelTab);
-                    presentationSettings.activePanelId = id;
+                    // NaviEaver: CTabFolder.setSelection() is programmatic and fires no
+                    // SWT.Selection, so the folder's selection listener never runs. Drive the same
+                    // bookkeeping by hand - assigning activePanelId alone skips the panel's own
+                    // activatePanel() (a panel fronted after sitting behind another tab would keep
+                    // the content it had when it was last visible) and skips the settings save.
+                    setActivePanel(id);
                     if (showPanels) {
                         panelInfo.panel.setFocus();
                     }
-                    //panelTab.getControl().setFocus();
+                    // SWT already flipped the check state of the clicked toolbar toggle; nothing
+                    // else refreshes it on this path.
+                    updatePanelsButtons();
                 }
                 return true;
             } else {
@@ -1391,6 +1449,18 @@ public class ResultSetViewer extends Viewer
     }
 
     private void activateDefaultPanels(PresentationSettings settings) {
+        activateDefaultPanels(settings, false);
+    }
+
+    /**
+     * @param openFallbackPanel {@code true} only when the caller is an explicit "reveal the panel
+     *     container" request. NaviEaver: upstream applied the fallback unconditionally, so opening
+     *     any editor silently pre-created a tab for the alphabetically first available panel - the
+     *     panel list is sorted by label, which makes that "Calc". The tab stayed invisible while
+     *     the container was hidden, then surfaced the moment any other panel was opened. Panels
+     *     must only materialise when the user asks for them.
+     */
+    private void activateDefaultPanels(PresentationSettings settings, boolean openFallbackPanel) {
         // Cleanup unavailable panels
         settings.enabledPanelIds.removeIf(CommonUtils::isEmpty);
 
@@ -1402,8 +1472,8 @@ public class ResultSetViewer extends Viewer
                 }
             }
         }
-        if (settings.enabledPanelIds.isEmpty() && !availablePanels.isEmpty()) {
-            settings.enabledPanelIds.add(availablePanels.getFirst().getId());
+        if (openFallbackPanel && settings.enabledPanelIds.isEmpty() && !availablePanels.isEmpty()) {
+            settings.enabledPanelIds.add(getFallbackPanelId());
         }
         if (!settings.enabledPanelIds.contains(settings.activePanelId)) {
             settings.activePanelId = null;
@@ -1420,6 +1490,21 @@ public class ResultSetViewer extends Viewer
                 }
             }
         }
+    }
+
+    /**
+     * Panel to open when the user reveals the panel container but nothing is enabled. NaviEaver
+     * prefers the value viewer - it is the panel this fork surfaces on the status bar and the only
+     * one that says something useful about an arbitrary cell.
+     */
+    @NotNull
+    private String getFallbackPanelId() {
+        for (ResultSetPanelDescriptor pd : availablePanels) {
+            if (ValueViewerPanel.PANEL_ID.equals(pd.getId())) {
+                return pd.getId();
+            }
+        }
+        return availablePanels.getFirst().getId();
     }
 
     private void setActivePanel(String panelId) {
@@ -1442,6 +1527,11 @@ public class ResultSetViewer extends Viewer
         if (activePanels.isEmpty()) {
             showPanels(false, true, true);
         }
+        // NaviEaver: several panels can be open at once now, so closing one no longer necessarily
+        // empties the folder - without an explicit save the close is lost on restart. This also
+        // overwrites the stale set written by the SWT.Selection event that CTabFolder fires while
+        // disposing the previously selected item (closePanel disposes the tab before we get here).
+        savePresentationSettings();
         updatePanelsButtons();
     }
 
@@ -1486,7 +1576,12 @@ public class ResultSetViewer extends Viewer
             }
         } else {
             if (showDefaults) {
-                activateDefaultPanels(getPresentationSettings());
+                activateDefaultPanels(getPresentationSettings(), true);
+                if (activePanels.isEmpty()) {
+                    // Nothing this presentation can show - revealing an empty tab folder that eats
+                    // a third of the editor is worse than doing nothing.
+                    return;
+                }
             }
             viewerSash.setMaximizedControl(null);
             updatePanelActions();
@@ -1526,6 +1621,19 @@ public class ResultSetViewer extends Viewer
 
     public boolean isPanelVisible(String panelId) {
         return getPresentationSettings().enabledPanelIds.contains(panelId);
+    }
+
+    /**
+     * NaviEaver: {@code true} when {@code panelId} is not merely open but is the tab currently on
+     * top. Reads the widget rather than {@code PresentationSettings.activePanelId} so it can never
+     * drift from what the user actually sees.
+     */
+    public boolean isPanelActive(@Nullable String panelId) {
+        if (panelId == null || !isPanelsVisible() || panelFolder == null || panelFolder.isDisposed()) {
+            return false;
+        }
+        CTabItem selection = panelFolder.getSelection();
+        return selection != null && panelId.equals(selection.getData());
     }
 
     public void closePanel(String panelId) {

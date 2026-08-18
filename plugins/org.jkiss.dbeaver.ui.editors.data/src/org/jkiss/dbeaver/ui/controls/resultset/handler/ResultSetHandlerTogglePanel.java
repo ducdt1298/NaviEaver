@@ -65,6 +65,13 @@ public class ResultSetHandlerTogglePanel extends AbstractHandler implements IEle
         ResultSetViewer rsv = (ResultSetViewer) resultSet;
         boolean isVisible = rsv.isPanelsVisible() && rsv.isPanelVisible(panelId);
 
+        if (isVisible && !rsv.isPanelActive(panelId)) {
+            // NaviEaver: panels are additive tabs. Clicking the toggle of a panel that is open but
+            // sitting behind another tab means "bring it forward" - closing it would tear down a
+            // layout the user never asked to change.
+            rsv.activatePanel(panelId, true, true);
+            return;
+        }
         showResultsPanel(rsv, panelId, isVisible);
     }
 
@@ -95,8 +102,11 @@ public class ResultSetHandlerTogglePanel extends AbstractHandler implements IEle
             IWorkbenchPart workbenchPart = element.getServiceLocator().getService(IWorkbenchPart.class);
             if (workbenchPart != null) {
                 IResultSetController resultSet = ResultSetHandlerMain.getActiveResultSet(workbenchPart);
-                if (resultSet != null) {
-                    element.setChecked(((ResultSetViewer)resultSet).isPanelVisible(panelId));
+                if (resultSet instanceof ResultSetViewer rsv) {
+                    // Same predicate as toggleResultsPanel - a panel whose container is minimized
+                    // is not "on". Both Value and DDL read as checked while both are open; the tab
+                    // strip is what shows which one is on top.
+                    element.setChecked(rsv.isPanelsVisible() && rsv.isPanelVisible(panelId));
                 }
             }
         }
