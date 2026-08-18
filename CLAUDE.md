@@ -311,6 +311,11 @@ merges stay cheap.
 
 - Running `mvn` from this repo without the in-repo `dbeaver-common/` checkout fails immediately — the root pom references it as the Maven parent. Always go through `tools/build.{sh,cmd}` on first build; they clone it into the repo root. It is `.gitignore`d, so a fresh clone of NaviEaver won't have it until the build script fetches it.
 - **Merging upstream: always pass `-X no-renames`.** The fork once renamed a few AI files into `ui/actions/backup/` and `ui/actions/conntransfer/`. Git's rename detection reads that as "the AI package moved there" and writes upstream's *new* AI classes into the backup package — 38 files in the wrong bundle, with no conflict to warn you. `-X no-renames` turns those into plain modify/delete conflicts you can see and resolve.
+- **A non-`clean` build keeps deleted classes.** `mvnw package` without `clean` reuses each bundle's
+  `target/classes`, so source files you *removed* stay compiled and get packaged into the jar - the
+  removal looks done in git and in the UI while the dead classes still ship. Deleting the tipoftheday
+  package left 12 stale entries in `org.jkiss.dbeaver.ui.app.standalone_*.jar` this way. After deleting
+  sources, `rm -rf plugins/<bundle>/target` before rebuilding, or do a full `clean package`.
 - **`-rf :<module>` does not work with Tycho.** Resuming a failed build skips the earlier modules, but the P2 target-platform resolution needs the whole reactor, so every skipped bundle turns into *"Missing requirement … could not be found"*. Re-run the full build instead; a warm `package` (no `clean`) is fast enough.
 - **Tee-Object writes UTF-16.** Build logs captured by the runner scripts are UTF-16LE, so `grep` sees `B U I L D   S U C C E S S`. Pipe through `tr -d '\0'` first.
 - Adding a new package to a bundle without exporting it in `MANIFEST.MF` compiles in the IDE (split packages, friend access) but fails the Tycho build, which honors OSGi visibility.
