@@ -14,7 +14,6 @@
             icon="icons/engine_openai.svg"
             class="org.jkiss.dbeaver.model.ai.engine.openai.OpenAIEngine"
             properties="org.jkiss.dbeaver.model.ai.engine.openai.OpenAIProperties"
-            default="true"
             supportsFunctions="true"
             fallbacks="openai-pro"/>
         <!-- NaviEaver: the local OpenAI-compatible adapter, as its own engine rather than the
@@ -25,6 +24,7 @@
             icon="icons/engine_openai.svg"
             class="org.jkiss.dbeaver.model.ai.engine.adapter.AIAssistAdapterEngine"
             properties="org.jkiss.dbeaver.model.ai.engine.adapter.AIAssistAdapterProperties"
+            default="true"
             supportsFunctions="true"/>
         <completionEngine id="copilot"
             label="Github Copilot"

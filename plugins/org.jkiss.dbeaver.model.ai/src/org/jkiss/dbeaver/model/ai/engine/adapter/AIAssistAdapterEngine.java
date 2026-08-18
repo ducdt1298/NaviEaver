@@ -33,6 +33,15 @@ import org.jkiss.dbeaver.model.ai.engine.openai.OpenAIEngine;
  */
 public class AIAssistAdapterEngine extends OpenAIEngine<AIAssistAdapterProperties> {
 
+    /**
+     * Must match the {@code id} of the {@code completionEngine} contribution in plugin.xml.
+     * <p>
+     * Also the engine {@code AISettings} falls back to, which is how this fork's default is set.
+     * The {@code default="true"} attribute in plugin.xml looks like it would do that, but
+     * {@code AIEngineDescriptor.isDefault()} is read nowhere - the fallback is hard-coded.
+     */
+    public static final String ENGINE_ID = "ai-assist-adapter";
+
     public AIAssistAdapterEngine(@NotNull AIAssistAdapterProperties properties) {
         super(properties);
     }

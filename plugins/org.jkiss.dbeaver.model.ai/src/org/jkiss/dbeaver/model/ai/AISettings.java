@@ -22,8 +22,8 @@ import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.model.DBPAdaptable;
+import org.jkiss.dbeaver.model.ai.engine.adapter.AIAssistAdapterEngine;
 import org.jkiss.dbeaver.model.ai.engine.AIEngineProperties;
-import org.jkiss.dbeaver.model.ai.engine.openai.OpenAIConstants;
 import org.jkiss.dbeaver.model.ai.registry.AIEngineDescriptor;
 import org.jkiss.dbeaver.model.ai.registry.AIEngineRegistry;
 import org.jkiss.dbeaver.model.ai.registry.AISettingsManager;
@@ -120,7 +120,8 @@ public class AISettings implements DBPAdaptable {
 
     public void setDefaultConfiguration(@Nullable AIConfigurationProfile profile) {
         defaultConfiguration = profile == null ? null : profile.getProfileId();
-        activeEngine = profile == null ? OpenAIConstants.OPENAI_ENGINE : profile.getEngineId();
+        // NaviEaver: the adapter engine is this fork's default, not OpenAI.
+        activeEngine = profile == null ? AIAssistAdapterEngine.ENGINE_ID : profile.getEngineId();
     }
 
     public AIConfigurationProfile createConfiguration(
@@ -235,7 +236,8 @@ public class AISettings implements DBPAdaptable {
     public void finishSettingsLoading() {
         // Def engine
         if (activeEngine == null || getConfigurationOrNull(activeEngine) == null) {
-            activeEngine = OpenAIConstants.OPENAI_ENGINE;
+            // NaviEaver: the adapter engine is this fork's default, not OpenAI.
+            activeEngine = AIAssistAdapterEngine.ENGINE_ID;
         }
 
         if (configurations.isEmpty() && !engineConfigurations.isEmpty()) {

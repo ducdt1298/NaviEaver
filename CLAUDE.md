@@ -266,6 +266,11 @@ merges stay cheap.
   OpenAIProperties`, overriding only `getBaseUrl()`, `getToken()` and `getContextWindowSize()`.
   The UI reuses `OpenAiConfigurator`, which is generic over `PROPERTIES extends OpenAIProperties`.
   Because the package is new, `Export-Package` in the model.ai MANIFEST carries one fork line.
+  **`default="true"` in plugin.xml is inert** - `AIEngineDescriptor.isDefault()` is read nowhere.
+  The active engine actually comes from two hard-coded fallbacks in `AISettings`
+  (`setDefaultConfiguration` and `finishSettingsLoading`), both pointed at
+  `AIAssistAdapterEngine.ENGINE_ID`. The XML attribute was moved onto the adapter anyway so the
+  file does not contradict the behaviour.
   An earlier version instead repointed `OPENAI_ENDPOINT` at localhost and had `getToken()` hand
   out a placeholder - **do not go back to that**: it made "OpenAI" silently mean something else,
   and put fork edits in three upstream files that churn every release.
