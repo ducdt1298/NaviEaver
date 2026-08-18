@@ -8,21 +8,23 @@ DBeaver Community Edition — a multi-platform database tool built as an Eclipse
 
 ### NaviEaver fork
 
-This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver** (customized by ducdt1298). The branch is `navicat-data-tab`. Key facts:
+This workspace is a personal fork branded as **NaviEaver — Powered by DBeaver** (customized by ducdt1298). Development happens on `main`; feature work branches off it (the 26.1.5 upgrade was done on `feat/upstream-26.1.5-ai`). Key facts:
 
 - **No user-facing "DBeaver" branding.** Icons and text the end user sees must say **NaviEaver**, not DBeaver — the **only** kept "Powered by DBeaver" exceptions are: the window title, the About dialog, and the Welcome-panel brand text (`product-branding.properties productBrandText`). The system-tray icon and notification-popup icon use `UIIcon.NAVIEAVER_LOGO(_SMALL)` (assets `plugins/org.jkiss.dbeaver.ui/icons/navieaver_logo*.png`, rendered by `tools/render-brand-icons.ps1`). The "Try DBeaver PRO" promo/menu is removed; the not-available-driver panels and PRO/Community project-open dialogs were reworded to neutral text; user-facing message strings ("It is DBeaver settings", "Export DBeaver preferences", sample-DB name, workspace-lock title, plan-file filter, etc.) were rebranded. When adding new UI, never surface "DBeaver" to the user. **Non-user-facing** identifiers stay DBeaver for upstream credit/compat: plugin IDs (`org.jkiss.dbeaver.*`), `Bundle-SymbolicName`/`Bundle-Vendor`, license headers, copyright lines (`© DBeaver Corp`), web/email URLs in manifests, thread names, JDBC app-name. Localized `*_<locale>.properties` were swept for the enumerated offenders (EN is authoritative; localized PRO-panel keys were deleted so they fall back to the neutral EN); a stray DBeaver string in a rarely-used locale may still exist — sweep by key if found.
-- **Versioning.** Window title and About blurb show `NaviEaver 0.0.4 (Powered by DBeaver 26.1.0)`. The version string is hard-coded in **four** places — [ApplicationWorkbenchWindowAdvisor.computeProductTitle()](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/ApplicationWorkbenchWindowAdvisor.java), [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties), [DBeaverSplashHandler.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/DBeaverSplashHandler.java), and [AboutBoxDialog.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/about/AboutBoxDialog.java) (the last one is easy to forget and drifted to a stale 0.0.2 once) — the DBeaver engine version still flows from the bundle version. To bump NaviEaver alone, change those four places.
+- **Versioning.** Window title and About blurb show `NaviEaver 0.0.5 (Powered by DBeaver 26.1.5)`. The version string is hard-coded in **four** places — [ApplicationWorkbenchWindowAdvisor.computeProductTitle()](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/ApplicationWorkbenchWindowAdvisor.java), [about.properties](plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties), [DBeaverSplashHandler.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/DBeaverSplashHandler.java), and [AboutBoxDialog.java](plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone/about/AboutBoxDialog.java) (the last one is easy to forget and drifted to a stale 0.0.2 once) — the DBeaver engine version still flows from the bundle version. To bump NaviEaver alone, change those four places.
 - **Launcher / archive name.** [product/community/pom.xml](product/community/pom.xml) sets `<rootFolders>` to `navieaver` on all platforms and `archiveFileName=navieaver-ce-${dbeaver-version}`. [product/community/DBeaver.product](product/community/DBeaver.product) has `<launcher name="navieaver">` and references `navieaver.ico/.icns/.xpm`. `appName=navieaver` in [plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml](plugins/org.jkiss.dbeaver.ui.app.standalone/plugin.xml).
 - **Brand assets** live in [product/community/icons/navieaver.*](product/community/icons/) and [plugins/org.jkiss.dbeaver.ui.app.standalone/icons/navieaver*.png](plugins/org.jkiss.dbeaver.ui.app.standalone/icons/). All rendered from [product/community/icons/navieaver-master.svg](product/community/icons/navieaver-master.svg) via `tools/render-brand-icons.ps1` — edit the SVG, re-run the script, never hand-edit the rasters.
 
 ## Build
 
-The build is **Maven (Tycho)**, not plain `mvn`. It requires the `dbeaver-common` and `dbeaver-jdbc-libsql` repositories. **NaviEaver fork:** unlike upstream (which keeps them as siblings on the Desktop), this fork keeps them **inside the repo root** (`dbeaver-common/`, `dbeaver-jdbc-libsql/`) so the Desktop stays uncluttered. Both are their own git repos and are `.gitignore`d here. The helper scripts handle cloning:
+The build is **Maven (Tycho)**, not plain `mvn`. It requires the `dbeaver-common` repository. **NaviEaver fork:** unlike upstream (which keeps it as a sibling on the Desktop), this fork keeps it **inside the repo root** (`dbeaver-common/`) so the Desktop stays uncluttered. It is its own git repo and is `.gitignore`d here. The helper scripts handle cloning.
+
+**`dbeaver-jdbc-libsql` is no longer needed.** Upstream extracted the LibSQL driver from the build in `9b5f105ba2` (2026-05-21), so it is gone from the root pom, from `product/aggregate/pom.xml` and from both build scripts. A leftover `dbeaver-jdbc-libsql/` checkout is harmless but unused.
 
 - `tools/build.sh` (Linux/macOS) and `tools/build.cmd` (Windows) — the canonical build entry points.
-  - They clone `dbeaver-common` and `dbeaver-jdbc-libsql` into the repo root if missing, then run `mvnw clean install` against `product/aggregate` with profiles `-Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce,appstore -T 1C`.
+  - They clone `dbeaver-common` into the repo root if missing, then run `mvnw clean package` against `product/aggregate` with profiles `-Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce,appstore -T 1C`.
   - The `mvnw` wrapper lives in `dbeaver-common/`.
-- Required layout: `NaviEaver/` (this repo), `NaviEaver/dbeaver-common/`, `NaviEaver/dbeaver-jdbc-libsql/`. The root `pom.xml` references `dbeaver-common` (as the Maven parent) and `dbeaver-jdbc-libsql` (as a module) with in-repo relative paths; `product/aggregate/pom.xml` references `../../dbeaver-common`. (Upstream uses `../dbeaver-common` etc. — if you ever merge upstream pom changes, re-apply the in-repo relative paths.)
+- Required layout: `NaviEaver/` (this repo) and `NaviEaver/dbeaver-common/`. The root `pom.xml` references `dbeaver-common` as the Maven parent with an in-repo relative path; `product/aggregate/pom.xml` references `../../dbeaver-common`. (Upstream uses `../dbeaver-common` — if you ever merge upstream pom changes, re-apply the in-repo relative paths. The 26.1.5 merge conflicted on exactly these two lines.)
 - CI is the source of truth for the supported build command — see `.github/workflows/push-pr-devel.yml`, which delegates to `dbeaver/dbeaver-common/.github/workflows/mvn-package.yml`.
 
 To build a subset, invoke the wrapper directly against a specific module pom (e.g. `dbeaver-common/mvnw -pl :org.jkiss.dbeaver.model -am`). Do not run `mvn` from this repo's root — Tycho needs the aggregate.
@@ -43,21 +45,34 @@ The shell script invokes `dbeaver-common\mvnw.cmd clean package -Pproduct-dbeave
 
 Tycho is incremental for unchanged bundles only across module-level cache; `clean package` from a cold state takes ~15–30 min on first run (P2 + Maven dependency downloads), and ~2 min for warm rebuilds of a single bundle group.
 
-#### The two helper repos must be pinned — `tools/build.cmd` clones the wrong thing
+#### `dbeaver-common` must be pinned — `tools/build.cmd` clones the wrong thing
 
-`tools/build.cmd` does a plain `git clone` of `dbeaver-common` and `dbeaver-jdbc-libsql`, which lands on **`devel` HEAD**. Upstream `devel` has moved past the 26.1.0 snapshot this fork is frozen at, so a fresh clone fails the build twice over:
+`tools/build.cmd` does a plain `git clone`, which lands on **`devel` HEAD**. `devel` keeps
+moving after each release, so a fresh clone can fail the build in two ways:
 
-1. **Parent POM.** The root [pom.xml](pom.xml) requires `com.dbeaver.common:com.dbeaver.common.main:2.7.0-SNAPSHOT`; `devel` is already on `2.8.0-SNAPSHOT` → *"Non-resolvable parent POM … 'parent.relativePath' points at wrong local POM"*.
-2. **API drift within the same version.** Pinning to the *newest* `2.7.0-SNAPSHOT` commit is still wrong: `org.jkiss.utils.rest.RestServer` lost its type parameter on 2026-05-27, but [ApplicationInstanceServer.java](plugins/org.jkiss.dbeaver.model.cli/src/org/jkiss/dbeaver/model/cli/ApplicationInstanceServer.java) still uses `RestServer<T>` → *"type RestServer does not take parameters"*.
+1. **Parent POM version.** The root [pom.xml](pom.xml) names an exact
+   `com.dbeaver.common:com.dbeaver.common.main` version; a mismatch gives
+   *"Non-resolvable parent POM … 'parent.relativePath' points at wrong local POM"*.
+2. **API drift within the same version.** Matching the version is not enough — `devel`
+   changes APIs mid-version. The classic case: `org.jkiss.utils.rest.RestServer` lost its
+   type parameter on 2026-05-27, which broke
+   [ApplicationInstanceServer.java](plugins/org.jkiss.dbeaver.model.cli/src/org/jkiss/dbeaver/model/cli/ApplicationInstanceServer.java)
+   until 26.1.5 caught up with it.
 
-Working combination (verified building 26.1.0 / NaviEaver 0.0.5):
+Current pin (verified building 26.1.5 / NaviEaver 0.0.5):
 
 | Repo | Commit | Date | Why |
 |---|---|---|---|
-| `dbeaver-common` | `f6fc9d3` | 2026-05-25 | commit *"dbeaver/pro#9401 26.1.1 version bump"* — `2.7.0-SNAPSHOT` **and** still has `RestServer<T>` |
-| `dbeaver-jdbc-libsql` | `80991e1` | 2026-05-25 | same era, parent `2.7.0-SNAPSHOT`, own version `1.0.7-SNAPSHOT` |
+| `dbeaver-common` | `4df72e1` | 2026-08-15 | `2.8.0-SNAPSHOT`, same day as the 26.1.5 tag commit (`4cd7a4a1e6`) |
 
-Both are cloned `--depth 1` by default, so `git fetch --unshallow` first, then `git checkout <sha>`. To re-derive the pin after an upstream sync: find the last `dbeaver-common` commit whose root pom matches the parent version the root pom asks for **and** whose API still matches (`git log -S'class RestServer<' -- '*rest/RestServer.java'` is the quickest tell).
+`dbeaver-common` has **no `26.x` tags** — its tags stop at 25.x — so the pin has to be a
+`devel` commit chosen by date. Pick the last one on or before the DBeaver tag's own commit
+date. Clones are `--depth 1` by default, so `git fetch --unshallow` first, then
+`git checkout <sha>`.
+
+To re-derive the pin after an upstream sync: read the parent version from the new tag's root
+pom, then find a `dbeaver-common` commit that carries that version and still matches the API
+(`git log -S'class RestServer<' -- '*rest/RestServer.java'` remains the quickest canary).
 
 Build logs land in `C:\Users\duc01\Desktop\NaviEaver\dbeaver-build-logs\` (created by the helper scripts the assistant runs); search for `BUILD SUCCESS` / `BUILD FAILURE` near the bottom.
 
@@ -216,7 +231,57 @@ Move one or more connections — **with** their saved DB/SSH passwords, driver p
 - **Pruning.** `saveDataSources` writes `folders` / `network-profiles` / `auth-profiles` / `saved-filters` for the *whole registry* regardless of the datasource filter, so `ConnectionExportProcessor.pruneUnrelatedSections()` cuts them down to what the exported connections reference. Skip it and the archive leaks the rest of the workspace's folder tree.
 - **Crypto** (`ConnectionArchiveCrypto`): PBKDF2-HMAC-SHA256, 600k iterations → AES-256-GCM; random salt/IV per export; the compact JSON of the envelope header is the GCM AAD, so tampering with the KDF parameters fails decryption. Passphrase is mandatory (min 8 chars) and held as `char[]`, zero-filled after use. Deliberately **not** `DefaultValueEncryptor` (AES/CBC, and its `makeSecretKeyFromPassword` just truncates the password to 16 bytes) and **not** `SecuredPasswordEncrypter` (DES, hard-coded key, deprecated).
 - **Import conflicts** (id or name already present): `Create a copy` (default, new id + unique name) / `Overwrite existing` (reuses the existing id so the parser updates in place) / `Skip`. Missing drivers do **not** fail — `parseOrCreateDriver` silently creates a placeholder — so the import page has a Status column and the summary lists them explicitly.
+- **The wizard UI was overhauled** in `006d7ef0da`: the select page has a search filter,
+  Select all / Deselect all and double-click-to-tick (check state lives in an `Entry` record,
+  not on the `TableItem`, because the table is rebuilt on every filter keystroke); the output
+  page has a passphrase strength meter, show/hide, a match indicator, the default file name
+  `navieaver-connections` and an overwrite warning. The same commit added an **Import
+  Connections…** button to the connection wizard's toolbar
+  ([ConnectionPageSettings](plugins/org.jkiss.dbeaver.core/src/org/jkiss/dbeaver/ui/dialogs/connection/ConnectionPageSettings.java)),
+  shown only while a connection is being created and separated by a `SWT.SEPARATOR` because it
+  abandons the connection being made rather than configuring it.
 - Known limits: one project per export; driver JARs are not packaged; binary keystores not embedded.
+
+### AI Assistant — local adapter only
+
+Restored in the 26.1.5 merge after commit `50111e9bd6` had deleted it (227 files). The
+upstream bundles came back as-is; the fork's changes on top are deliberately tiny so future
+merges stay cheap.
+
+- **What came back:** `org.jkiss.dbeaver.model.ai` (engines, tool-calling, registries),
+  `org.jkiss.dbeaver.ui.ai` (AI Chat view `com.dbeaver.ai.chat`, 5 preference pages, engine
+  configurators) and the test fragment `org.jkiss.dbeaver.model.ai.test`. No PRO dependency;
+  no new target-platform dependency either — the engine is hand-rolled on JDK
+  `java.net.http.HttpClient` plus the Gson already in the model bundle.
+- **Five wiring points** were cut by the deletion and had to be re-added by hand: two module
+  entries in [plugins/pom.xml](plugins/pom.xml) (the second lives inside the **profile-guarded**
+  `<modules>` block — easy to miss), one in [test/pom.xml](test/pom.xml), and plugin entries in
+  the runtime, ui and test features. The `<colorDefinition>` pair for `aiSuggestion` came back
+  with upstream's `ui.editors.sql/plugin.xml`.
+- **Only the OpenAI engine is registered.** The `copilot` `<completionEngine>` and its
+  `propertyConfigurator` are commented out in the two plugin.xml files; the implementation is
+  left in the bundle so merges stay clean.
+- **It talks to [ai-assist-adapter](../ai-assist-adapter)**, a separate Electron app that
+  exposes several AI providers as an OpenAI-compatible server on
+  `http://localhost:4924/v1`. Three fork edits make that work out of the box, all in
+  `model.ai/.../engine/openai/`:
+  - `OpenAIClientResponses.OPENAI_ENDPOINT` defaults to the adapter. Four call sites fall back
+    to this constant, so one change covers the properties default, the engine, the configurator
+    placeholder and `DDAIEngineProperties`.
+  - `OpenAIProperties.getToken()` returns a placeholder when unset —
+    `OpenAIEngine.createClient()` throws on an empty token and the adapter does not authenticate.
+  - `OpenAIProperties.getContextWindowSize()` falls back to
+    `AIConstants.DEFAULT_CONTEXT_WINDOW_SIZE`. Adapter model names are never in `KNOWN_MODELS`,
+    and `OpenAIEngine.getContextWindowSize()` throws outright on null.
+- **The adapter side matters too.** DBeaver drives `POST {base}/responses`, not
+  `/v1/chat/completions`, and its SSE reader only understands Responses events — so the adapter
+  grew a `/v1/responses` endpoint (its 1.9.0). It also has to advertise `gpt-`-prefixed model
+  ids, because `OpenAIModels.isChatModel()` keeps only names starting with lower-case `gpt-`
+  or `o` and otherwise the dropdown is empty. Both are documented in the adapter's own README.
+- **Tool calling is not optional.** AI Chat sees database metadata only through the three CE
+  functions `listSchemaNames` / `listTableNames` / `getTableDetails`. The adapter simulates
+  function calling over the prompt, since no upstream provider supports it natively — so "chat
+  answers" and "chat can see the database" are two separate things to test.
 
 ### Splash + brand
 
@@ -241,7 +306,10 @@ Move one or more connections — **with** their saved DB/SSH passwords, driver p
 
 ## Things that will trip you up
 
-- Running `mvn` from this repo without the in-repo `dbeaver-common/`/`dbeaver-jdbc-libsql/` checkouts fails immediately — the root pom references them (as Maven parent + module). Always go through `tools/build.{sh,cmd}` on first build; they clone the two repos into the repo root. Both are `.gitignore`d, so a fresh clone of NaviEaver won't have them until the build script fetches them.
+- Running `mvn` from this repo without the in-repo `dbeaver-common/` checkout fails immediately — the root pom references it as the Maven parent. Always go through `tools/build.{sh,cmd}` on first build; they clone it into the repo root. It is `.gitignore`d, so a fresh clone of NaviEaver won't have it until the build script fetches it.
+- **Merging upstream: always pass `-X no-renames`.** The fork once renamed a few AI files into `ui/actions/backup/` and `ui/actions/conntransfer/`. Git's rename detection reads that as "the AI package moved there" and writes upstream's *new* AI classes into the backup package — 38 files in the wrong bundle, with no conflict to warn you. `-X no-renames` turns those into plain modify/delete conflicts you can see and resolve.
+- **`-rf :<module>` does not work with Tycho.** Resuming a failed build skips the earlier modules, but the P2 target-platform resolution needs the whole reactor, so every skipped bundle turns into *"Missing requirement … could not be found"*. Re-run the full build instead; a warm `package` (no `clean`) is fast enough.
+- **Tee-Object writes UTF-16.** Build logs captured by the runner scripts are UTF-16LE, so `grep` sees `B U I L D   S U C C E S S`. Pipe through `tr -d ' '` first.
 - Adding a new package to a bundle without exporting it in `MANIFEST.MF` compiles in the IDE (split packages, friend access) but fails the Tycho build, which honors OSGi visibility.
 - Tests are `eclipse-test-plugin`, not standard surefire — they run inside an OSGi runtime via the headless product. Plain JUnit-from-IDE works only if you launch with the right PDE test configuration; `mvnw` is the reliable path.
 - The IDE workspace is generated by `generate_workspace.{sh,cmd}` which calls `../idea-rcp-launch-config-generator` — that's a separate non-public repo. Without it, set up the workspace manually in Eclipse PDE by importing `plugins/`, `features/`, `product/`, and `test/` as existing projects, plus the sibling `dbeaver-common` plugins.
