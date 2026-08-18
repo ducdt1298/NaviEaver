@@ -510,11 +510,8 @@
                 type="java.lang.Object"/>
     </extension>
 
-    <extension point="org.jkiss.dbeaver.ui.app.config">
-        <action
-            label="Turn on &quot;Tip of the day&quot;"
-            description="You can enable tips that will appear daily to help you get familiar with the application and learn some useful features."
-            class="org.jkiss.dbeaver.ui.app.standalone.config.ProductConfigShowTipsAction"/>
-    </extension>
+    <!-- NaviEaver: no "Turn on Tip of the day" action in the Product Configuration wizard.
+         The fork removed TipOfTheDayInitializer, so the tips never appear; the checkbox only
+         wrote a preference nothing reads. The whole tipoftheday package went with it. -->
 
 </plugin>

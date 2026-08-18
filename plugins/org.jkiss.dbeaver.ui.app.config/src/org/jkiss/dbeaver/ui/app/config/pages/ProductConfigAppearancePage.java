@@ -30,7 +30,10 @@ import org.jkiss.dbeaver.ui.dialogs.connection.EditConnectionNavigatorSettingsDi
 import org.jkiss.dbeaver.ui.forms.UIObservable;
 import org.jkiss.dbeaver.ui.forms.UIObservables;
 import org.jkiss.dbeaver.ui.forms.UIPanelBuilder;
+import org.jkiss.utils.CommonUtils;
 
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public class ProductConfigAppearancePage extends ProductConfigWizardPage {
@@ -92,11 +95,47 @@ public class ProductConfigAppearancePage extends ProductConfigWizardPage {
             .row(rb -> rb.panel(pb1 -> pb1.indent(buildNavigatorPanel())));
     }
 
+    /**
+     * NaviEaver: theme ids that render dark, or can resolve to dark at runtime.
+     * <p>
+     * None of the fork's own UI - the Navicat-tone palette, the filter and sort panels, the DDL
+     * and Value panels, the custom SQL editor toolbar - has ever been checked against a dark
+     * theme, so offering one hands the user a half-broken workbench. The system theme is in the
+     * list because it follows the OS and lands on dark whenever Windows is in dark mode.
+     */
+    private static final Set<String> UNSUPPORTED_THEME_IDS = Set.of(
+        "org.eclipse.e4.ui.css.theme.e4_dark",
+        "org.eclipse.e4.ui.css.theme.high-contrast",
+        "org.eclipse.e4.ui.css.theme.e4_system"
+    );
+
+    private static boolean isThemeSupported(@NotNull ITheme theme) {
+        String id = theme.getId();
+        if (id == null) {
+            return true;
+        }
+        // Match by id first, then fall back to the label for any theme a future Eclipse adds.
+        return !UNSUPPORTED_THEME_IDS.contains(id)
+            && !id.toLowerCase(Locale.ROOT).contains("dark")
+            && !CommonUtils.toString(theme.getLabel()).toLowerCase(Locale.ROOT).contains("dark");
+    }
+
     @NotNull
     private Consumer<UIPanelBuilder> buildThemePanel() {
         return pb -> {
+            boolean anyDisabled = false;
             for (ITheme theme : themeEngine.getThemes()) {
-                pb.row(rb -> rb.radioButton(theme.getLabel(), UIObservables.equals(currentTheme, theme)));
+                boolean supported = isThemeSupported(theme);
+                anyDisabled |= !supported;
+                pb.row(rb -> rb.radioButton(
+                    theme.getLabel(),
+                    bb -> bb.selected(UIObservables.equals(currentTheme, theme)).enabled(supported)));
+            }
+            if (anyDisabled) {
+                pb.row(rb -> rb.label(lb -> lb
+                    .text(ProductConfigMessages.appearance_theme_dark_unsupported)
+                    .wrap()
+                    .hint(TEXT_WIDTH_HINT, TEXT_HEIGHT_HINT)));
             }
         };
     }

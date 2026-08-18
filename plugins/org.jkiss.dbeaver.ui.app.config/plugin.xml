@@ -8,7 +8,10 @@
        <page id="welcome" order="1000" class="org.jkiss.dbeaver.ui.app.config.pages.ProductConfigWelcomePage"/>
        <page id="appearance" order="2000" class="org.jkiss.dbeaver.ui.app.config.pages.ProductConfigAppearancePage"/>
        <page id="features" order="3000" class="org.jkiss.dbeaver.ui.app.config.pages.ProductConfigFeaturesPage"/>
-       <page id="finalSteps" order="5000" class="org.jkiss.dbeaver.ui.app.config.pages.ProductConfigFinalStepsPage"/>
+       <!-- NaviEaver: the Final steps page is not registered. It renders the actions contributed to
+            this extension point, and nothing contributes any - not in this fork and not in upstream CE
+            either - so the page was a whole wizard step showing one sentence. The class stays in the
+            bundle so the page can come back the moment an action exists. -->
    </extension>
 
    <extension point="org.eclipse.ui.commands">
