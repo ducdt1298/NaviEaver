@@ -17,6 +17,11 @@
 
             'org.jkiss.dbeaver.ui.navigator.node.foreground=140,140,140'
             'org.jkiss.dbeaver.ui.navigator.node.statistics.background=105,105,105'
+
+            /* NaviEaver: accent teal, one shade brighter than the light theme's #0f9d8f so it
+               reads on graphite. Folded into this block on purpose - a second rule with the same
+               selector would replace this whole `preferences:` value, not add to it. */
+            'org.jkiss.dbeaver.ui.general.accent=32,178,164'
 }
 
 IEclipsePreferences#org-eclipse-ui-editors:org-eclipse-ui-themes {
@@ -96,4 +101,41 @@ ExpandableCompositeEx {
     swt-titlebar-color: #cccccc;
 	tb-toggle-hover-color: #F4F7F7;
 	tb-toggle-color: #F4F7F7;
+}
+
+/* ############################# NaviEaver dark palette ############################# */
+/* Deliberately a SELECTIVE mirror of the light block in e4-dbeaver_prefstyle.css, not a copy.
+   Eclipse's own e4_dark stylesheet already paints the trim bar, status line, Tree/Table, Text,
+   Combo and Button in dark tones, so this file only overrides two things: the teal that makes
+   the workbench recognisably NaviEaver, and the filter panel, which the fork owns outright.
+   Do NOT add `.MTrimBar` / `#org-eclipse-ui-StatusLine` rules here: the comment at
+   e4-dbeaver_prefstyle.css:76-80 records that those selectors did not match in Eclipse 2026-06,
+   and overriding only some of them is exactly what produced the mismatched band that time. */
+
+/* Only the highlight strip on the active tab - the tab fills and gradients stay Eclipse dark's,
+   which already match the surrounding part backgrounds. */
+.MPartStack {
+    swt-selected-tab-highlight: #20b2a4;
+    swt-selected-highlight-top: true;
+}
+
+/* Hover tint only; background and foreground stay Eclipse dark's. */
+Tree, Table {
+    swt-hot-background-color: #24403d;
+}
+
+/* Filter panel surface. Lighter than the editor canvas (#2F2F2F above) so the panel reads as
+   its own band, mirroring how the light theme puts a white panel on an #f5f7f8 workspace.
+   The id is set in ResultSetFilterPanel's constructor via setData("org.eclipse.e4.ui.css.id", ...).
+   #3a4043 / #55606a must equal filter.panel.background (58,64,67) and
+   filter.drag.handle.background (85,96,106) in editors.data/css/e4-dark-data-editor.css. */
+#navieaver-filter-panel,
+#navieaver-filter-panel Composite,
+#navieaver-filter-panel ToolBar {
+    background-color: #3a4043;
+    color: #d6dbdd;
+}
+
+#navieaver-filter-panel-drag-handle {
+    background-color: #55606a;
 }

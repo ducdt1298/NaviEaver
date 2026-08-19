@@ -20,4 +20,20 @@
             'org.jkiss.dbeaver.sql.resultset.color.datetime.foreground=92,162,89'
             'org.jkiss.dbeaver.sql.resultset.color.numeric.foreground=192,192,255'
             'org.jkiss.dbeaver.sql.resultset.color.string.foreground=208,208,208'
+
+            /* NaviEaver: filter / sort panel palette. Keep panel.background and
+               drag.handle.background in sync with the #navieaver-filter-panel rules in
+               org.jkiss.dbeaver.core/css/e4-dark_dbeaver_prefstyle.css - the CSS paints the
+               composites, these values paint what the panel draws from Java. */
+            'org.jkiss.dbeaver.sql.resultset.filter.panel.background=58,64,67'
+            'org.jkiss.dbeaver.sql.resultset.filter.panel.foreground=214,219,221'
+            'org.jkiss.dbeaver.sql.resultset.filter.row.selection.background=30,74,69'
+            'org.jkiss.dbeaver.sql.resultset.filter.paren.foreground=32,178,164'
+            'org.jkiss.dbeaver.sql.resultset.filter.field.foreground=122,162,247'
+            'org.jkiss.dbeaver.sql.resultset.filter.operator.foreground=154,165,172'
+            'org.jkiss.dbeaver.sql.resultset.filter.value.foreground=214,219,221'
+            'org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground=128,138,145'
+            'org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground=118,126,132'
+            'org.jkiss.dbeaver.sql.resultset.filter.danger.foreground=240,138,120'
+            'org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background=85,96,106'
 }
