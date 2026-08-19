@@ -213,23 +213,11 @@
         </perspectiveExtension>
     </extension>
 
-    <extension point="org.jkiss.dbeaver.app.config">
-        <feature
-            id="dashboards"
-            label="Database dashboards"
-            description="Allows to quickly identify performance, disk space issues, the number of connections, and other important KPIs associated with a single database connections."
-            enabledByDefault="true"/>
-    </extension>
-
-    <extension point="org.eclipse.ui.activities">
-        <activity id="dbeaver.activity.dashboards" name="Dashboards Activity">
-            <enabledWhen>
-                <test property="org.jkiss.dbeaver.app.config.isFeatureEnabled" value="dashboards"/>
-            </enabledWhen>
-        </activity>
-
-        <activityPatternBinding activityId="dbeaver.activity.dashboards" pattern="org\.jkiss\.dbeaver\.ui\.dashboard.*"/>
-        <activityPatternBinding activityId="dbeaver.activity.dashboards" pattern="org\.jkiss\.dbeaver\.dashboard\.ui.*"/>
-    </extension>
+    <!-- NaviEaver: dashboards is not an optional feature here, so it is not offered in the Product
+         Configuration wizard. The <feature> declaration and the activity that gated on it are both
+         gone, and they had to go together: ProductConfigPropertyTester.isFeatureEnabled() returns
+         FALSE for an id it cannot find, so leaving the activity behind would have made
+         isFeatureEnabled("dashboards") false and filtered every org.jkiss.dbeaver.ui.dashboard* id
+         out of the UI - hiding the whole feature instead of just its checkbox. -->
 
 </plugin>
