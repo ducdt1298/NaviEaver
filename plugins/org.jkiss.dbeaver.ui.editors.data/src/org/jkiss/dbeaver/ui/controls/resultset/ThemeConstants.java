@@ -52,6 +52,24 @@ public class ThemeConstants
     public static final String COLOR_SQL_RESULT_LINES_NORMAL = RESULTS_PROP_PREFIX + "color.lines.normal"; //$NON-NLS-1$
     public static final String COLOR_SQL_RESULT_LINES_SELECTED = RESULTS_PROP_PREFIX + "color.lines.selected"; //$NON-NLS-1$
 
+    // NaviEaver: filter / sort panel palette. Declared as theme colours (editors.data plugin.xml)
+    // so the panel follows the active theme instead of the hard-coded literals it used to allocate.
+    public static final String COLOR_FILTER_PANEL_BACKGROUND = RESULTS_PROP_PREFIX + "filter.panel.background"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_PANEL_FOREGROUND = RESULTS_PROP_PREFIX + "filter.panel.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_ROW_SELECTION_BACKGROUND = RESULTS_PROP_PREFIX + "filter.row.selection.background"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_PAREN_FOREGROUND = RESULTS_PROP_PREFIX + "filter.paren.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_FIELD_FOREGROUND = RESULTS_PROP_PREFIX + "filter.field.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_OPERATOR_FOREGROUND = RESULTS_PROP_PREFIX + "filter.operator.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_VALUE_FOREGROUND = RESULTS_PROP_PREFIX + "filter.value.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_PLACEHOLDER_FOREGROUND = RESULTS_PROP_PREFIX + "filter.placeholder.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_DISABLED_FOREGROUND = RESULTS_PROP_PREFIX + "filter.disabled.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_DANGER_FOREGROUND = RESULTS_PROP_PREFIX + "filter.danger.foreground"; //$NON-NLS-1$
+    public static final String COLOR_FILTER_DRAG_HANDLE_BACKGROUND = RESULTS_PROP_PREFIX + "filter.drag.handle.background"; //$NON-NLS-1$
+
+    // Status-bar panel toggles (Value / DDL). Only used in a dark theme - see
+    // ResultSetViewer.styleToggleItems() for why the value looks implausibly dark.
+    public static final String COLOR_TOGGLE_CHECKED_BACKGROUND = RESULTS_PROP_PREFIX + "toggle.checked.background"; //$NON-NLS-1$
+
 
     public static final String SQL_EDITOR_COLOR_KEYWORD = SQL_EDITOR_PROP_PREFIX + "color.keyword.foreground"; //$NON-NLS-1$
     public static final String SQL_EDITOR_COLOR_DATATYPE = SQL_EDITOR_PROP_PREFIX + "color.datatype.foreground"; //$NON-NLS-1$

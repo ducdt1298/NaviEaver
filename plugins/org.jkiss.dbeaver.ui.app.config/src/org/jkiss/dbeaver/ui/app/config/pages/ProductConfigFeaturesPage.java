@@ -18,7 +18,6 @@ package org.jkiss.dbeaver.ui.app.config.pages;
 
 import org.eclipse.swt.widgets.Composite;
 import org.jkiss.code.NotNull;
-import org.jkiss.dbeaver.model.DBIcon;
 import org.jkiss.dbeaver.model.config.ProductConfigFeatureDescriptor;
 import org.jkiss.dbeaver.model.config.ProductConfigRegistry;
 import org.jkiss.dbeaver.ui.UITextUtils;
@@ -89,17 +88,6 @@ public class ProductConfigFeaturesPage extends ProductConfigWizardPage {
                                 .tooltip(StringUtils.wrap(descriptor.getDescription(), UITextUtils.TOOLTIP_WRAP_LENGTH))
                                 .selected(features.get(descriptor))));
                     }
-                })))
-            .row(rb -> rb
-                // TODO introduce a dedicated icon+label control
-                .label(lb -> lb
-                    .image(DBIcon.SMALL_INFO)
-                    .align(UIAlignY.TOP))
-                .label(lb -> lb
-                    .text(ProductConfigMessages.features_hint)
-                    .wrap()
-                    .hint(TEXT_WIDTH_HINT, TEXT_HEIGHT_HINT)
-                    .align(UIAlignX.FILL)
-                    .grow(UIGrowX.ALWAYS)));
+                })));
     }
 }

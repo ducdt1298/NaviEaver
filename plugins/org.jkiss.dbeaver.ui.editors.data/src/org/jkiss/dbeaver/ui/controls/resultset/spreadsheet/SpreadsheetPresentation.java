@@ -1193,6 +1193,7 @@ public class SpreadsheetPresentation extends AbstractPresentation
         // Round 3 Phase 11: Navicat-style empty area handling — when the pref is false, the grid
         // does NOT paint backgrounds or lines past the last data row / right of the last column.
         spreadsheet.setDrawEmptyArea(getPreferenceStore().getBoolean(ResultSetPreferences.RESULT_SET_DRAW_EMPTY_CELLS_AREA));
+        applyEmptyAreaBackground();
         gridValueFormat = CommonUtils.valueOf(DBDDisplayFormat.class, getPreferenceStore().getString(ResultSetPreferences.RESULT_GRID_VALUE_FORMAT), DBDDisplayFormat.UI);
 
         spreadsheet.setRedraw(false);
@@ -1748,6 +1749,19 @@ public class SpreadsheetPresentation extends AbstractPresentation
         }
     }
 
+    /**
+     * With {@code drawEmptyArea} off - the NaviEaver default, so the grid looks like Navicat -
+     * nothing is painted below the last row or right of the last column, which makes the widget
+     * background the only thing visible there. Keep it on the same colour the cells use, or a dark
+     * theme shows a white slab under the data. Called both when the preference is read and when the
+     * theme changes, because the colour is only correct for the theme that was active at the time.
+     */
+    private void applyEmptyAreaBackground() {
+        if (!spreadsheet.isDrawEmptyArea() && !spreadsheet.isDisposed()) {
+            spreadsheet.setBackground(controller.getDefaultBackground());
+        }
+    }
+
     ///////////////////////////////////////////////
     // Themes
 
@@ -1772,6 +1786,7 @@ public class SpreadsheetPresentation extends AbstractPresentation
         }
         this.spreadsheet.setLineColor(ResultSetThemeSettings.instance.lineNormalColor);
         this.spreadsheet.setLineSelectedColor(ResultSetThemeSettings.instance.lineSelectedColor);
+        applyEmptyAreaBackground();
 
         this.spreadsheet.recalculateSizes(true);
 

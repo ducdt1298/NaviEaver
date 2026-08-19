@@ -30,6 +30,7 @@ import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.runtime.DBWorkbench;
 import org.jkiss.dbeaver.runtime.ui.UIServiceSQL;
 import org.jkiss.dbeaver.ui.UIIcon;
+import org.jkiss.dbeaver.ui.UIStyles;
 import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.dialogs.BaseDialog;
 
@@ -89,7 +90,8 @@ class FilterSqlPreviewDialog extends BaseDialog {
             StyledText fallback = new StyledText(
                 sqlHost, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
             fallback.setText(displayText);
-            fallback.setBackground(fallback.getDisplay().getSystemColor(SWT.COLOR_WHITE));
+            fallback.setBackground(UIStyles.getDefaultTextBackground());
+            fallback.setForeground(UIStyles.getDefaultTextForeground());
         }
         return area;
     }

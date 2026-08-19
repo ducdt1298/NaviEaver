@@ -33,7 +33,8 @@ with a JDBC driver. This README only covers what is **different**.
 
 - **Cascade auto-expand** — expanding a connection walks one meaningful level at a time
   (connection → databases → schemas → tables) instead of stopping at a folder.
-- Light theme by default, with a soft cool-gray Navicat-tone palette.
+- Light theme by default, with a teal-accented palette; a matching dark theme is selectable
+  from *Window > Preferences > General > Appearance*.
 - Files/Project Explorer hidden; the table size annotation next to each object hidden.
 
 ### Scheduled backups that survive closing the window

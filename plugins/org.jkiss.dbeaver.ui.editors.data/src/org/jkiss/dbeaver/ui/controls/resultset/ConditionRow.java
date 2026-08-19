@@ -114,10 +114,10 @@ class ConditionRow {
     ConditionRow(@NotNull ResultSetFilterPanel panel, @NotNull Composite parent, @NotNull ResultSetFilterPanel.RowKind kind) {
         this.panel = panel;
         this.kind = kind;
-        Color white = parent.getDisplay().getSystemColor(SWT.COLOR_WHITE);
+        Color surface = panel.panelBackground();
 
         rowComposite = new Composite(parent, SWT.NONE);
-        rowComposite.setBackground(white);
+        rowComposite.setBackground(surface);
         rowComposite.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
 
         int numCols;
@@ -139,7 +139,7 @@ class ConditionRow {
         //    source of truth and syncPairedBracket mirrors the state to the hidden CLOSE.
         enabled = new Button(rowComposite, SWT.CHECK);
         enabled.setSelection(true);
-        enabled.setBackground(white);
+        enabled.setBackground(surface);
         GridData enabledGd = new GridData(GridData.VERTICAL_ALIGN_CENTER);
         if (kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE) {
             enabledGd.exclude = true;
@@ -152,7 +152,7 @@ class ConditionRow {
             notLabel = new Label(rowComposite, SWT.NONE);
             notLabel.setText("NOT");
             notLabel.setForeground(panel.dangerColor());
-            notLabel.setBackground(white);
+            notLabel.setBackground(surface);
             GridData notGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             notGd.exclude = true;
             notLabel.setLayoutData(notGd);
@@ -165,7 +165,7 @@ class ConditionRow {
         //    toggle setUnderlined() on hover for the Navicat-style clickability hint.
         if (kind == ResultSetFilterPanel.RowKind.CONDITION) {
             columnLabel = new Hyperlink(rowComposite, SWT.NONE);
-            columnLabel.setBackground(white);
+            columnLabel.setBackground(surface);
             GridData columnGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             columnLabel.setLayoutData(columnGd);
             refreshColumns();
@@ -175,7 +175,7 @@ class ConditionRow {
             installHoverUnderline(columnLabel);
 
             operatorLabel = new Hyperlink(rowComposite, SWT.NONE);
-            operatorLabel.setBackground(white);
+            operatorLabel.setBackground(surface);
             operatorLabel.setText(selectedOperator);
             GridData operatorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             operatorLabel.setLayoutData(operatorGd);
@@ -185,7 +185,7 @@ class ConditionRow {
             installHoverUnderline(operatorLabel);
 
             valueLabel = new Hyperlink(rowComposite, SWT.NONE);
-            valueLabel.setBackground(white);
+            valueLabel.setBackground(surface);
             valueLabel.setText("<?>");
             GridData valueGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             valueLabel.setLayoutData(valueGd);
@@ -203,7 +203,7 @@ class ConditionRow {
 
             parenLabel = new Label(rowComposite, SWT.NONE);
             parenLabel.setText(kind == ResultSetFilterPanel.RowKind.GROUP_OPEN ? "(" : ")");
-            parenLabel.setBackground(white);
+            parenLabel.setBackground(surface);
             FontData[] fd = parenLabel.getFont().getFontData();
             for (FontData f : fd) {
                 f.setHeight(f.getHeight() + 3);
@@ -225,7 +225,7 @@ class ConditionRow {
             groupBtn = null;
         } else {
             connectorLabel = new Hyperlink(rowComposite, SWT.NONE);
-            connectorLabel.setBackground(white);
+            connectorLabel.setBackground(surface);
             connectorLabel.setText(currentConnector);
             GridData connectorGd = new GridData(SWT.LEFT, SWT.CENTER, false, false);
             connectorLabel.setLayoutData(connectorGd);
@@ -237,12 +237,12 @@ class ConditionRow {
             // 5. Inline trailing buttons — Canvas that draws a pixel-perfect Navicat icon
             //    (PNG sourced from a 200% screenshot, traced with alpha-correct rounded corners).
             //    Same shared helper as SortRow — guarantees the `+` button is identical across panels.
-            addBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.addGlyphImage(), white,
+            addBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.addGlyphImage(), surface,
                 kind == ResultSetFilterPanel.RowKind.GROUP_CLOSE
                     ? "Add a condition after this group"
                     : "Add another condition",
                 () -> panel.addConditionRow(this));
-            groupBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.groupGlyphImage(), white,
+            groupBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.groupGlyphImage(), surface,
                 "Wrap this in a new (…) group",
                 () -> panel.wrapInGroup(this));
         }
@@ -410,7 +410,7 @@ class ConditionRow {
 
     void applyBackground(@Nullable Color bg) {
         Color effective = bg == null
-            ? rowComposite.getDisplay().getSystemColor(SWT.COLOR_WHITE)
+            ? panel.panelBackground()
             : bg;
         if (!rowComposite.isDisposed()) rowComposite.setBackground(effective);
         if (!enabled.isDisposed()) enabled.setBackground(effective);

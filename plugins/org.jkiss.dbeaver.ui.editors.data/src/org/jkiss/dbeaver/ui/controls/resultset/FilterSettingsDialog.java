@@ -41,6 +41,7 @@ import org.jkiss.dbeaver.model.data.DBDAttributeConstraintBase;
 import org.jkiss.dbeaver.model.data.DBDDataFilter;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
 import org.jkiss.dbeaver.model.sql.SQLUtils;
+import org.jkiss.dbeaver.ui.BaseEditorColors;
 import org.jkiss.dbeaver.ui.DBeaverIcons;
 import org.jkiss.dbeaver.ui.IHelpContextIds;
 import org.jkiss.dbeaver.ui.UIIcon;
@@ -349,7 +350,7 @@ class FilterSettingsDialog extends HelpEnabledDialog {
         if (!resultSetViewer.supportsDataFilter()) {
             Label warnLabel = new Label(composite, SWT.NONE);
             warnLabel.setText(ResultSetMessages.controls_resultset_filter_warning_custom_order_disabled);
-            warnLabel.setForeground(parent.getDisplay().getSystemColor(SWT.COLOR_RED));
+            warnLabel.setForeground(UIUtils.getColorRegistry().get(BaseEditorColors.COLOR_ERROR_FOREGROUND));
         }
 
 
