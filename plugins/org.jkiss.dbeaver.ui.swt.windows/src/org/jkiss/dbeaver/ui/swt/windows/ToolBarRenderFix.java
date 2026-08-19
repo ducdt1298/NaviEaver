@@ -18,6 +18,7 @@ package org.jkiss.dbeaver.ui.swt.windows;
 
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.internal.Callback;
@@ -28,8 +29,10 @@ import org.eclipse.swt.internal.win32.RECT;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.ToolBar;
+import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.PlatformUI;
 import org.jkiss.code.NotNull;
+import org.jkiss.dbeaver.Log;
 import org.jkiss.dbeaver.runtime.IPluginService;
 import org.jkiss.dbeaver.ui.UIStyles;
 import org.jkiss.dbeaver.ui.UIUtils;
@@ -48,7 +51,10 @@ import java.util.List;
  */
 public class ToolBarRenderFix implements IPluginService {
 
+    private static final Log log = Log.getLog(ToolBarRenderFix.class);
+
     private static final String DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME = "DBEAVER_TOOLBAR_SUBCLASS_HANDLER";
+    private static final String ITEM_BASE_APPLIED = "NAVIEAVER_TOOLITEM_DARK_BASE";
 
     private static final char[] EXPLORER = "EXPLORER".toCharArray();
 
@@ -75,9 +81,16 @@ public class ToolBarRenderFix implements IPluginService {
     public ToolBarRenderFix() {
     }
 
+    /** NaviEaver: -Dnavieaver.toolbarRenderFix=false turns this off, to compare renderers. */
+    private static final String PROP_ENABLED = "navieaver.toolbarRenderFix";
+
     @Override
     public void activateService() {
         if (!System.getProperty("os.name").contains("Windows 11")) {
+            return;
+        }
+        if ("false".equalsIgnoreCase(System.getProperty(PROP_ENABLED))) {
+            log.debug("ToolBarRenderFix: off via -D" + PROP_ENABLED + "=false");
             return;
         }
         // NaviEaver: the dark-theme test cannot be made here, which is why this fix silently did
@@ -100,7 +113,14 @@ public class ToolBarRenderFix implements IPluginService {
     }
 
     private void updateEnablement() {
-        if (UIStyles.isDarkTheme()) {
+        boolean dark = UIStyles.isDarkTheme();
+        // Logged because this gate is the whole reason the fix can be silently absent: it is
+        // asked before the CSS engine has run and the answer is not persisted anywhere. When a
+        // toolbar item still renders a light hover on a dark theme, this line says whether the
+        // fix is even in play.
+        log.debug("ToolBarRenderFix: isDarkTheme=" + dark + ", enabled=" + this.isEnabled
+            + ", os.name=" + System.getProperty("os.name"));
+        if (dark) {
             enableFix();
         } else {
             disableFix();
@@ -116,11 +136,50 @@ public class ToolBarRenderFix implements IPluginService {
         }
         this.isEnabled = true;
         this.isDeactivating = false;
+        log.debug("ToolBarRenderFix: enabled");
         this.eventFilter = new DisplayEventFilter(UIUtils.getDisplay(), new int[]{ SWT.Paint, SWT.Resize }, event -> {
-            if (event.widget instanceof ToolBar t && t.getData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME) == null) {
-                t.setData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME, new ToolbarSubclassHandler(t));
+            if (event.widget instanceof ToolBar t) {
+                if (t.getData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME) == null) {
+                    t.setData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME, new ToolbarSubclassHandler(t));
+                }
+                giveItemsADarkBase(t);
             }
         });
+    }
+
+    /**
+     * NaviEaver: neither renderer produces a dark hover on a dark theme - the themed one paints
+     * white or light blue (the reason this class exists) and the default one paints the classic
+     * Win32 button face, #c0c0c0. What they do respect is the item's own background: the platform
+     * blends its hot/checked highlight over it, measured as shown = 0.8 * base + 51 on every
+     * channel. Handing each item the ToolBar's own colour is invisible in the normal state and
+     * gives that blend somewhere dark to start from, so a hovered item lands mid-tone instead of
+     * near-white.
+     * <p>
+     * Items that deliberately paint themselves - the result set's Value / DDL toggles - set their
+     * background after this and are left alone here, since we only ever assign the ToolBar colour.
+     */
+    private void giveItemsADarkBase(@NotNull ToolBar toolBar) {
+        if (toolBar.isDisposed()) {
+            return;
+        }
+        Color toolBarBackground = toolBar.getBackground();
+        if (toolBarBackground == null || toolBarBackground.isDisposed()) {
+            return;
+        }
+        for (ToolItem item : toolBar.getItems()) {
+            if (item.isDisposed() || (item.getStyle() & SWT.SEPARATOR) != 0) {
+                continue;
+            }
+            // Only fill in items that have no colour of their own, and only once - setBackground
+            // triggers a repaint, which is what brought us here, so re-setting it would spin.
+            if (item.getBackground() == null || !item.getBackground().equals(toolBarBackground)) {
+                if (item.getData(ITEM_BASE_APPLIED) == null) {
+                    item.setBackground(toolBarBackground);
+                    item.setData(ITEM_BASE_APPLIED, Boolean.TRUE);
+                }
+            }
+        }
     }
 
     private void disableFix() {
@@ -128,6 +187,7 @@ public class ToolBarRenderFix implements IPluginService {
         if (this.isEnabled) {
             this.isDeactivating = true;
             this.isEnabled = false;
+            log.debug("ToolBarRenderFix: disabled");
             if (this.eventFilter != null ) {
                 this.eventFilter.dispose();
                 this.eventFilter = null;
@@ -217,6 +277,7 @@ public class ToolBarRenderFix implements IPluginService {
 
             this.toolBar.addDisposeListener(e -> ToolBarRenderFix.this.unregisterHandler(this));
             ToolBarRenderFix.this.registerHandler(this);
+            log.debug("ToolBarRenderFix: subclassed a ToolBar with " + toolBar.getItemCount() + " item(s)");
         }
 
         private void ensureOverride() {

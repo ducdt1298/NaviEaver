@@ -1,13 +1,20 @@
-<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g clip-path="url(#clip0_5146_2639)">
-<path d="M11 13H4V14H11V13Z" fill="#0c8478"/>
-<path d="M8 10H7V13.5H8V10Z" fill="#0c8478"/>
-<path d="M9 3.5C9 2.67157 8.32843 2 7.5 2C6.67157 2 6 2.67157 6 3.5V7.5C6 8.32843 6.67157 9 7.5 9C8.32843 9 9 8.32843 9 7.5V3.5Z" fill="#0c8478"/>
-<path d="M7.5 10C6.12 10 5 8.88 5 7.5V7H4V7.5C4 9.43 5.57 11 7.5 11C9.43 11 11 9.43 11 7.5V7H10V7.5C10 8.88 8.88 10 7.5 10Z" fill="#0c8478"/>
-</g>
-<defs>
-<clipPath id="clip0_5146_2639">
-<rect width="7" height="12" fill="white" transform="translate(4 2)"/>
-</clipPath>
-</defs>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#12a69c"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <!-- NaviEaver: Lucide "mic-off" - dictation idle. Teal, so it pairs with the red mic_on.svg:
+       the colour, not just the slash, is what tells you whether it is recording. -->
+  <line x1="2" x2="22" y1="2" y2="22" />
+  <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
+  <path d="M5 10v2a7 7 0 0 0 12 5" />
+  <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+  <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+  <line x1="12" x2="12" y1="19" y2="22" />
 </svg>
