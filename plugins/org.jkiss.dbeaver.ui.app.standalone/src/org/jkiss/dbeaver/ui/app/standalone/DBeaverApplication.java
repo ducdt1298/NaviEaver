@@ -79,6 +79,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -515,28 +516,33 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
             // This doesn't initialize display - just sets default title
             Display.setAppName(GeneralUtils.getProductName());
 
-            // NaviEaver: force the Eclipse "Light" theme (e4_default) on first launch.
+            // NaviEaver: the Eclipse "Light" theme (e4_default) is the default on first launch.
             // - On Windows dark mode + empty workspace, Eclipse would otherwise auto-switch
             //   to e4_dark. Seeding an explicit instance-scope value blocks that.
             // - One-time migration: an earlier build seeded "e4_classic" (the Eclipse 3.x
             //   gray look). If we still see that value AND the migration sentinel is
             //   unset, upgrade to e4_default. A user who explicitly picks Classic AFTER
             //   migration is respected because the sentinel is already set.
+            // Only the *unset* case is seeded, so a user who picks Dark keeps it.
+            String activeThemeId = null;
             try {
                 org.osgi.service.prefs.Preferences node =
                     InstanceScope.INSTANCE.getNode("org.eclipse.e4.ui.css.swt.theme");
                 String themeid = node.get("themeid", null);
                 String migrated = node.get("navieaver.lightThemeSeeded", null);
                 if (themeid == null) {
-                    node.put("themeid", "org.eclipse.e4.ui.css.theme.e4_default");
+                    themeid = "org.eclipse.e4.ui.css.theme.e4_default";
+                    node.put("themeid", themeid);
                     node.put("navieaver.lightThemeSeeded", "true");
                     node.flush();
                 } else if (migrated == null
                     && "org.eclipse.e4.ui.css.theme.e4_classic".equals(themeid)) {
-                    node.put("themeid", "org.eclipse.e4.ui.css.theme.e4_default");
+                    themeid = "org.eclipse.e4.ui.css.theme.e4_default";
+                    node.put("themeid", themeid);
                     node.put("navieaver.lightThemeSeeded", "true");
                     node.flush();
                 }
+                activeThemeId = themeid;
             } catch (Exception e) {
                 log.debug("Could not seed themeid preference", e);
             }
@@ -546,12 +552,19 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
                 display = PlatformUI.createDisplay();
             }
 
-            // NaviEaver: ask SWT to use light Win32 theme (titlebar / dropdown chrome).
+            // NaviEaver: keep the native Win32 chrome (titlebar / dropdowns / scrollbars) on the
+            // same side as the e4 theme. Pinning this to "light" - as it used to - left light
+            // chrome framing a dark workbench once dark themes became selectable.
             // Best-effort: data key is internal to SWT and may be a no-op on older builds.
-            try {
-                display.setData("org.eclipse.swt.internal.win32.applicationTheme", "light");
-            } catch (Exception e) {
-                log.debug("Could not set SWT applicationTheme=light", e);
+            // The "System" theme follows the OS at runtime, so we leave the key unset there and
+            // let SWT track the OS itself rather than freezing it to whatever it is right now.
+            String swtTheme = resolveSwtApplicationTheme(activeThemeId);
+            if (swtTheme != null) {
+                try {
+                    display.setData("org.eclipse.swt.internal.win32.applicationTheme", swtTheme);
+                } catch (Exception e) {
+                    log.debug("Could not set SWT applicationTheme=" + swtTheme, e);
+                }
             }
 
             // Check for resource leaks
@@ -560,6 +573,25 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
             addIdleListeners();
         }
         return display;
+    }
+
+    /**
+     * NaviEaver: which side the native Win32 chrome should be on for a given e4 theme id.
+     * Returns {@code null} for the System theme, which follows the OS on its own - and for an
+     * unknown/absent id, where guessing would be worse than leaving SWT's default in place.
+     * Dark is matched by substring so a future Eclipse dark variant is picked up too; high
+     * contrast is dark in practice as well.
+     */
+    @Nullable
+    private static String resolveSwtApplicationTheme(@Nullable String themeId) {
+        if (themeId == null) {
+            return null;
+        }
+        String id = themeId.toLowerCase(Locale.ROOT);
+        if (id.contains("e4_system")) {
+            return null;
+        }
+        return id.contains("dark") || id.contains("high-contrast") ? "dark" : "light";
     }
 
     private void addIdleListeners() {

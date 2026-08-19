@@ -26,6 +26,8 @@ import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.forms.events.HyperlinkAdapter;
 import org.eclipse.ui.forms.events.HyperlinkEvent;
+import org.jkiss.dbeaver.ui.BaseEditorColors;
+import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.dbeaver.ui.internal.UIMessages;
 import org.jkiss.utils.CommonUtils;
 
@@ -40,7 +42,15 @@ public class DBeaverNotificationPopup extends AbstractWorkbenchNotificationPopup
 
     private static final int NUM_NOTIFICATIONS_TO_DISPLAY = 4;
 
-    public static final Color HYPERLINK_WIDGET_COLOR = new Color(Display.getDefault(), 12, 81, 172);
+    /**
+     * NaviEaver: the link colour used to be a hard-coded dark blue, which all but disappeared on
+     * a dark notification popup. The accent colour is registry-backed and has a dark value, so
+     * the link stays readable in both themes. Registry colours must not be disposed.
+     */
+    private static Color getHyperlinkColor() {
+        Color accent = UIUtils.getColorRegistry().get(BaseEditorColors.COLOR_ACCENT);
+        return accent != null ? accent : Display.getDefault().getSystemColor(SWT.COLOR_LINK_FOREGROUND);
+    }
 
     private List<AbstractNotification> notifications;
 
@@ -69,7 +79,7 @@ public class DBeaverNotificationPopup extends AbstractWorkbenchNotificationPopup
 
                 final ScalingHyperlink itemLink = new ScalingHyperlink(notificationComposite, SWT.BEGINNING | SWT.NO_FOCUS);
                 GridDataFactory.fillDefaults().grab(true, false).align(SWT.FILL, SWT.TOP).applyTo(itemLink);
-                itemLink.setForeground(HYPERLINK_WIDGET_COLOR);
+                itemLink.setForeground(getHyperlinkColor());
                 itemLink.registerMouseTrackListener();
                 itemLink.setText(LegacyActionTools.escapeMnemonics(notification.getLabel()));
                 if (notification instanceof AbstractUiNotification) {
@@ -129,7 +139,7 @@ public class DBeaverNotificationPopup extends AbstractWorkbenchNotificationPopup
             } else {
                 int numNotificationsRemain = notifications.size() - count;
                 ScalingHyperlink remainingLink = new ScalingHyperlink(notificationComposite, SWT.NO_FOCUS);
-                remainingLink.setForeground(HYPERLINK_WIDGET_COLOR);
+                remainingLink.setForeground(getHyperlinkColor());
                 remainingLink.registerMouseTrackListener();
                 remainingLink.setBackground(parent.getBackground());
 
