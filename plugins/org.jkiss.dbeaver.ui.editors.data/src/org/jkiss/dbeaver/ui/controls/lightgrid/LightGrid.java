@@ -504,12 +504,11 @@ public abstract class LightGrid extends Canvas {
 
     public void setDrawEmptyArea(boolean drawEmptyArea) {
         this.drawEmptyArea = drawEmptyArea;
-        // Round 3 audit: when we stop painting the legacy gray empty-cell area, force the
-        // widget background to plain white so the unpainted region matches Navicat instead of
-        // showing the default system widget gray.
-        if (!drawEmptyArea && !isDisposed()) {
-            setBackground(getDisplay().getSystemColor(SWT.COLOR_WHITE));
-        }
+        // Round 3 audit: with the empty-cell area off, nothing paints below the last row or right
+        // of the last column, so the widget background IS what the user sees there. This used to
+        // force SWT.COLOR_WHITE, which matched the light theme by luck and put a white slab under
+        // the data on a dark one. Picking the colour needs to know what the cells are painted
+        // with, so the owner sets it - see SpreadsheetPresentation.applyEmptyAreaBackground().
     }
 
     public boolean isDrawEmptyArea() {
