@@ -43,6 +43,7 @@ import org.jkiss.dbeaver.model.sql.format.SQLFormatUtils;
 import org.jkiss.dbeaver.model.struct.DBSDataContainer;
 import org.jkiss.dbeaver.ui.DBeaverIcons;
 import org.jkiss.dbeaver.ui.UIIcon;
+import org.jkiss.dbeaver.ui.UIUtils;
 import org.jkiss.utils.CommonUtils;
 
 import java.util.ArrayList;
@@ -145,16 +146,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
     private boolean conditionsVisible = false;
     @Nullable
     private ConditionRow selectedRow;
-    private org.eclipse.swt.graphics.Color selectionBg;
     private org.eclipse.swt.graphics.Color defaultBg;
-    private org.eclipse.swt.graphics.Color parenColor;
-    // Navicat-style text colors (allocated in the constructor, disposed via panel.addDisposeListener).
-    private org.eclipse.swt.graphics.Color fieldColor;
-    private org.eclipse.swt.graphics.Color operatorColor;
-    private org.eclipse.swt.graphics.Color valueColor;
-    private org.eclipse.swt.graphics.Color placeholderColor;
-    private org.eclipse.swt.graphics.Color disabledColor;
-    private org.eclipse.swt.graphics.Color dangerColor;
+    // The Navicat-style palette is NOT allocated here any more: it comes from the theme colour
+    // registry via ResultSetThemeSettings, so the panel follows the active theme (light / dark).
+    // Registry colours are owned by JFace - never dispose them.
     // Navicat-style `+` and `()+` glyph icons. Pixel-traced from a 200% Navicat screenshot;
     // PNG sources at icons/filter/. Loaded once, shared across every ConditionRow.
     @Nullable private org.eclipse.swt.graphics.Image addGlyphImage;
@@ -187,18 +182,41 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             selectedRow.applyBackground(defaultBg);
         }
         selectedRow = row;
-        selectedRow.applyBackground(selectionBg);
+        selectedRow.applyBackground(rowSelectionBackground());
     }
 
     // Package-private accessors used by the extracted ConditionRow / SortRow classes.
     @Nullable Menu rowMenu() { return rowMenu; }
-    @Nullable org.eclipse.swt.graphics.Color parenColor() { return parenColor; }
-    @Nullable org.eclipse.swt.graphics.Color fieldColor() { return fieldColor; }
-    @Nullable org.eclipse.swt.graphics.Color operatorColor() { return operatorColor; }
-    @Nullable org.eclipse.swt.graphics.Color valueColor() { return valueColor; }
-    @Nullable org.eclipse.swt.graphics.Color placeholderColor() { return placeholderColor; }
-    @Nullable org.eclipse.swt.graphics.Color disabledColor() { return disabledColor; }
-    @Nullable org.eclipse.swt.graphics.Color dangerColor() { return dangerColor; }
+    @Nullable org.eclipse.swt.graphics.Color parenColor() { return ResultSetThemeSettings.instance.filterParenForeground; }
+    @Nullable org.eclipse.swt.graphics.Color fieldColor() { return ResultSetThemeSettings.instance.filterFieldForeground; }
+    @Nullable org.eclipse.swt.graphics.Color operatorColor() { return ResultSetThemeSettings.instance.filterOperatorForeground; }
+    @Nullable org.eclipse.swt.graphics.Color valueColor() { return ResultSetThemeSettings.instance.filterValueForeground; }
+    @Nullable org.eclipse.swt.graphics.Color placeholderColor() { return ResultSetThemeSettings.instance.filterPlaceholderForeground; }
+    @Nullable org.eclipse.swt.graphics.Color disabledColor() { return ResultSetThemeSettings.instance.filterDisabledForeground; }
+    @Nullable org.eclipse.swt.graphics.Color dangerColor() { return ResultSetThemeSettings.instance.filterDangerForeground; }
+
+    /**
+     * The panel surface colour - white in the light theme, graphite in dark. Replaces the
+     * {@code SWT.COLOR_WHITE} literals this panel and its rows used to paint themselves with.
+     * Falls back to the widget background if the theme id somehow is not registered.
+     */
+    @NotNull org.eclipse.swt.graphics.Color panelBackground() {
+        org.eclipse.swt.graphics.Color color = ResultSetThemeSettings.instance.filterPanelBackground;
+        return color != null ? color : getDisplay().getSystemColor(SWT.COLOR_WIDGET_BACKGROUND);
+    }
+
+    @NotNull
+    private org.eclipse.swt.graphics.Color rowSelectionBackground() {
+        org.eclipse.swt.graphics.Color color = ResultSetThemeSettings.instance.filterRowSelectionBackground;
+        return color != null ? color : getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION);
+    }
+
+    @NotNull
+    private org.eclipse.swt.graphics.Color dragHandleBackground() {
+        org.eclipse.swt.graphics.Color color = ResultSetThemeSettings.instance.filterDragHandleBackground;
+        return color != null ? color : getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW);
+    }
+
     @Nullable org.eclipse.swt.graphics.Image addGlyphImage() { return addGlyphImage; }
     @Nullable org.eclipse.swt.graphics.Image groupGlyphImage() { return groupGlyphImage; }
 
@@ -280,14 +298,14 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         layout.verticalSpacing = 1;
         setLayout(layout);
 
-        // White background at the root. INHERIT_DEFAULT (NOT INHERIT_FORCE) so widgets that
+        // Panel surface at the root. INHERIT_DEFAULT (NOT INHERIT_FORCE) so widgets that
         // intentionally set their own colour (like the resize Sash with a gray divider)
         // keep that colour — INHERIT_FORCE would override sash.setBackground(gray) and make
-        // the sash invisible against the white surroundings.
+        // the sash invisible against the surrounding surface.
         // For widgets that don't explicitly setBackground (margins, gaps, ToolBar's blank
-        // area), INHERIT_DEFAULT propagates the white from `this`.
-        org.eclipse.swt.graphics.Color rootWhite = getDisplay().getSystemColor(SWT.COLOR_WHITE);
-        setBackground(rootWhite);
+        // area), INHERIT_DEFAULT propagates the surface colour from `this`.
+        org.eclipse.swt.graphics.Color surface = panelBackground();
+        setBackground(surface);
         setBackgroundMode(SWT.INHERIT_DEFAULT);
         // The editor-wide CSS rule `#org-eclipse-e4-ui-compatibility-editor Composite`
         // forces the workspace background on every Composite inside the editor — it overrides Java
@@ -302,7 +320,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // rather than wrapping underneath it.
         headerToolbar = new ToolBar(this, SWT.FLAT | SWT.HORIZONTAL | SWT.RIGHT);
         headerToolbar.setLayoutData(new GridData(GridData.HORIZONTAL_ALIGN_BEGINNING));
-        headerToolbar.setBackground(rootWhite);
+        headerToolbar.setBackground(surface);
         filterToggle = new ToolItem(headerToolbar, SWT.CHECK);
         filterToggle.setImage(DBeaverIcons.getImage(UIIcon.FILTER));
         filterToggle.setText("Filter");
@@ -323,10 +341,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // grab=true the area would silently swallow extra space, decoupling heightHint from
         // actual height and breaking the Sash drag math (delta against heightHint would have
         // no visible effect).
-        org.eclipse.swt.graphics.Color whiteEarly = getDisplay().getSystemColor(SWT.COLOR_WHITE);
         conditionsArea = new Composite(this, SWT.NONE);
         conditionsArea.setBackgroundMode(SWT.INHERIT_FORCE);
-        conditionsArea.setBackground(whiteEarly);
+        conditionsArea.setBackground(surface);
         GridData condGd = new GridData(SWT.FILL, SWT.FILL, true, false);
         condGd.exclude = true;
         condGd.heightHint = DEFAULT_FILTER_HEIGHT_PX;
@@ -339,20 +356,19 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         conditionsArea.setLayout(condLayout);
 
         // Wrap rows in a ScrolledComposite — vertical scroll when many rows, horizontal scroll
-        // when deeply nested groups push content beyond the viewport. White background for the
-        // scrollable panel (matches the DDL preview / Navicat look-and-feel).
-        org.eclipse.swt.graphics.Color white = getDisplay().getSystemColor(SWT.COLOR_WHITE);
+        // when deeply nested groups push content beyond the viewport. The scrollable panel takes
+        // the same surface colour (matches the DDL preview / Navicat look-and-feel).
         rowsScroll = new ScrolledComposite(conditionsArea, SWT.H_SCROLL | SWT.V_SCROLL);
         rowsScroll.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         rowsScroll.setExpandHorizontal(true);
         rowsScroll.setExpandVertical(true);
-        rowsScroll.setBackground(white);
+        rowsScroll.setBackground(surface);
 
         rowsHost = new Composite(rowsScroll, SWT.NONE);
         // INHERIT_FORCE so every descendant Composite (rowComposite + any sub-composites) gets
-        // the white background — INHERIT_DEFAULT only cascades one level on some platforms.
+        // the surface colour — INHERIT_DEFAULT only cascades one level on some platforms.
         rowsHost.setBackgroundMode(SWT.INHERIT_FORCE);
-        rowsHost.setBackground(white);
+        rowsHost.setBackground(surface);
         // One column — each condition/marker row is hosted as a single Composite child
         // whose horizontalIndent encodes its group depth.
         GridLayout rowsLayout = new GridLayout(1, false);
@@ -371,7 +387,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // Reset has been removed: the per-row ✕ button + the "is null/not null" operators
         // cover the same use case, so a dedicated Reset just adds visual noise.
         footerRow = new Composite(conditionsArea, SWT.NONE);
-        footerRow.setBackground(whiteEarly);
+        footerRow.setBackground(surface);
         footerRow.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
         GridLayout footerLayout = new GridLayout(4, false);
         footerLayout.marginWidth = 0;
@@ -416,15 +432,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         showSqlBtn.addSelectionListener(SelectionListener.widgetSelectedAdapter(e -> showFilterSqlDialog()));
 
 
-        // Graphite-light palette shared with e4-dbeaver_prefstyle.css.
-        selectionBg = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(223, 242, 238));
-        parenColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(15, 157, 143));
-        fieldColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(31, 81, 181));
-        operatorColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(104, 115, 125));
-        valueColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(31, 37, 41));
-        placeholderColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(139, 148, 155));
-        disabledColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(139, 148, 155));
-        dangerColor = new org.eclipse.swt.graphics.Color(getDisplay(), new org.eclipse.swt.graphics.RGB(216, 91, 74));
         // Glyph icons. Looked up via the bundle URL — keeps the lookup independent of any
         // class-loader resource quirks under p2/Tycho.
         org.osgi.framework.Bundle ourBundle = org.osgi.framework.FrameworkUtil.getBundle(ResultSetFilterPanel.class);
@@ -443,14 +450,6 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             }
         }
         addDisposeListener(e -> {
-            if (selectionBg != null && !selectionBg.isDisposed()) selectionBg.dispose();
-            if (parenColor != null && !parenColor.isDisposed()) parenColor.dispose();
-            if (fieldColor != null && !fieldColor.isDisposed()) fieldColor.dispose();
-            if (operatorColor != null && !operatorColor.isDisposed()) operatorColor.dispose();
-            if (valueColor != null && !valueColor.isDisposed()) valueColor.dispose();
-            if (placeholderColor != null && !placeholderColor.isDisposed()) placeholderColor.dispose();
-            if (disabledColor != null && !disabledColor.isDisposed()) disabledColor.dispose();
-            if (dangerColor != null && !dangerColor.isDisposed()) dangerColor.dispose();
             if (addGlyphImage != null && !addGlyphImage.isDisposed()) addGlyphImage.dispose();
             if (groupGlyphImage != null && !groupGlyphImage.isDisposed()) groupGlyphImage.dispose();
         });
@@ -527,6 +526,8 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // feedback during drag AND zero layout-thrash lag. The bg is set both in Java (defensive
         // explicit color, survives if e4 CSS engine doesn't pick up the id) and CSS (same color,
         // for theme integration); INHERIT_DEFAULT on the parent panel honours the explicit bg.
+        // The colour is a theme colour, not SWT.COLOR_WIDGET_NORMAL_SHADOW: the system shadow
+        // follows the OS palette, which would leave the divider invisible on a dark surface.
         resizeSash = new Composite(this, SWT.NO_FOCUS);
         resizeSash.setData("org.eclipse.e4.ui.css.id", "navieaver-filter-panel-drag-handle");
         // Triple-layer defense to guarantee the divider is visible:
@@ -534,10 +535,10 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         //  2. PaintListener — explicitly fills the client area on every paint, can't be
         //     overridden by parent INHERIT_FORCE/DEFAULT cascade or theme reapplication
         //  3. CSS rule #navieaver-filter-panel-drag-handle in e4-dbeaver_prefstyle.css
-        resizeSash.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+        resizeSash.setBackground(dragHandleBackground());
         resizeSash.addPaintListener(e -> {
             org.eclipse.swt.graphics.Rectangle r = resizeSash.getClientArea();
-            e.gc.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_NORMAL_SHADOW));
+            e.gc.setBackground(dragHandleBackground());
             e.gc.fillRectangle(r);
         });
         GridData sashGd = new GridData(SWT.FILL, SWT.TOP, true, false);
@@ -558,6 +559,44 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         // Legacy edit-control alias — exposed via getEditControl/filtersText for other code paths.
         // ToolItem is not a Control so we use the parent ToolBar instead.
         filtersText = headerToolbar;
+
+        // Switching theme (Preferences > General > Appearance) refreshes the registry, but the
+        // colours already handed to widgets are stale Color instances. Re-paint on change; the
+        // listener unregisters itself when this panel is disposed.
+        // Deferred with asyncExec on purpose: the theme manager fires one event per colour id in
+        // no guaranteed order, so refreshing inline could read half-updated fields.
+        ResultSetThemeSettings.instance.addPropertyListener(
+            ThemeConstants.COLOR_FILTER_PANEL_BACKGROUND,
+            p -> UIUtils.asyncExec(this::refreshThemeColors),
+            this);
+    }
+
+    /**
+     * Re-apply every colour this panel paints itself with. Called when the theme changes - the
+     * per-row styling is delegated to the same {@code applyEnabledStyle} / {@code applyBackground}
+     * methods the rows use normally, so there is only one definition of each row's look.
+     */
+    private void refreshThemeColors() {
+        if (isDisposed()) {
+            return;
+        }
+        org.eclipse.swt.graphics.Color surface = panelBackground();
+        setBackground(surface);
+        headerToolbar.setBackground(surface);
+        conditionsArea.setBackground(surface);
+        rowsScroll.setBackground(surface);
+        rowsHost.setBackground(surface);
+        footerRow.setBackground(surface);
+        resizeSash.setBackground(dragHandleBackground());
+        for (ConditionRow row : conditionRows) {
+            row.applyBackground(row == selectedRow ? rowSelectionBackground() : defaultBg);
+            row.applyEnabledStyle();
+        }
+        for (SortRow row : sortRows) {
+            row.applyBackground(row == selectedSortRow ? rowSelectionBackground() : defaultBg);
+            row.applyEnabledStyle();
+        }
+        redraw();
     }
 
     /**
@@ -1310,7 +1349,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
             selectedSortRow.applyBackground(defaultBg);
         }
         selectedSortRow = row;
-        selectedSortRow.applyBackground(selectionBg);
+        selectedSortRow.applyBackground(rowSelectionBackground());
     }
 
     private void applySort() {

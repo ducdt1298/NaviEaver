@@ -1300,6 +1300,85 @@
             value="31, 37, 41">
             <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.color.string.foreground.description</description>
         </colorDefinition>
+
+        <!-- NaviEaver: filter / sort panel palette -->
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.panel.background.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.panel.background"
+            value="255, 255, 255">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.panel.background.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.panel.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.panel.foreground"
+            value="31, 37, 41">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.panel.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.row.selection.background.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.row.selection.background"
+            value="223, 242, 238">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.row.selection.background.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.paren.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.paren.foreground"
+            value="15, 157, 143">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.paren.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.field.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.field.foreground"
+            value="31, 81, 181">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.field.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.operator.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.operator.foreground"
+            value="104, 115, 125">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.operator.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.value.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.value.foreground"
+            value="31, 37, 41">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.value.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground"
+            value="139, 148, 155">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground"
+            value="139, 148, 155">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.danger.foreground.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.danger.foreground"
+            value="216, 91, 74">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.danger.foreground.description</description>
+        </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background"
+            value="139, 148, 155">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background.description</description>
+        </colorDefinition>
     </extension>
 
     <extension point="org.eclipse.e4.ui.css.swt.theme">

@@ -83,5 +83,29 @@ public class ResultSetThemeSettings extends ThemeListener {
     @ThemeColor(ThemeConstants.COLOR_SQL_RESULT_STRING_FOREGROUND)
     public volatile Color dtStringColor;
 
+    // NaviEaver: filter / sort panel palette. Registry-managed colours - never dispose these.
+    @ThemeColor(ThemeConstants.COLOR_FILTER_PANEL_BACKGROUND)
+    public volatile Color filterPanelBackground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_PANEL_FOREGROUND)
+    public volatile Color filterPanelForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_ROW_SELECTION_BACKGROUND)
+    public volatile Color filterRowSelectionBackground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_PAREN_FOREGROUND)
+    public volatile Color filterParenForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_FIELD_FOREGROUND)
+    public volatile Color filterFieldForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_OPERATOR_FOREGROUND)
+    public volatile Color filterOperatorForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_VALUE_FOREGROUND)
+    public volatile Color filterValueForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_PLACEHOLDER_FOREGROUND)
+    public volatile Color filterPlaceholderForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_DISABLED_FOREGROUND)
+    public volatile Color filterDisabledForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_DANGER_FOREGROUND)
+    public volatile Color filterDangerForeground;
+    @ThemeColor(ThemeConstants.COLOR_FILTER_DRAG_HANDLE_BACKGROUND)
+    public volatile Color filterDragHandleBackground;
+
     public static final ResultSetThemeSettings instance = new ResultSetThemeSettings();
 }

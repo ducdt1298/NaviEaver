@@ -68,10 +68,10 @@ class SortRow {
 
     SortRow(@NotNull ResultSetFilterPanel panel, @NotNull Composite parent) {
         this.panel = panel;
-        Color white = parent.getDisplay().getSystemColor(SWT.COLOR_WHITE);
+        Color surface = panel.panelBackground();
 
         rowComposite = new Composite(parent, SWT.NONE);
-        rowComposite.setBackground(white);
+        rowComposite.setBackground(surface);
         rowComposite.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
         GridLayout rowLayout = new GridLayout(4, false);
         rowLayout.marginHeight = 0;
@@ -82,11 +82,11 @@ class SortRow {
 
         enabled = new Button(rowComposite, SWT.CHECK);
         enabled.setSelection(true);
-        enabled.setBackground(white);
+        enabled.setBackground(surface);
         enabled.setLayoutData(new GridData(GridData.VERTICAL_ALIGN_CENTER));
 
         columnLink = new Hyperlink(rowComposite, SWT.NONE);
-        columnLink.setBackground(white);
+        columnLink.setBackground(surface);
         columnLink.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
         refreshColumns();
         columnLink.addHyperlinkListener(new HyperlinkAdapter() {
@@ -95,7 +95,7 @@ class SortRow {
         ConditionRow.installHoverUnderline(columnLink);
 
         directionLink = new Hyperlink(rowComposite, SWT.NONE);
-        directionLink.setBackground(white);
+        directionLink.setBackground(surface);
         directionLink.setText(DIR_ASC);
         directionLink.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
         directionLink.addHyperlinkListener(new HyperlinkAdapter() {
@@ -103,7 +103,7 @@ class SortRow {
         });
         ConditionRow.installHoverUnderline(directionLink);
 
-        addBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.addGlyphImage(), white,
+        addBtn = ResultSetFilterPanel.createGlyphButton(rowComposite, panel.addGlyphImage(), surface,
             "Add another sort column",
             () -> panel.addSortRow(this));
 
@@ -249,7 +249,7 @@ class SortRow {
 
     void applyBackground(@Nullable Color bg) {
         Color effective = bg == null
-            ? rowComposite.getDisplay().getSystemColor(SWT.COLOR_WHITE)
+            ? panel.panelBackground()
             : bg;
         if (!rowComposite.isDisposed()) rowComposite.setBackground(effective);
         if (!enabled.isDisposed()) enabled.setBackground(effective);
