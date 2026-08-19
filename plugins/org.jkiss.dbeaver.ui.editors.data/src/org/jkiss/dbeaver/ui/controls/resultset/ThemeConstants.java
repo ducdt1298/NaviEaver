@@ -66,6 +66,10 @@ public class ThemeConstants
     public static final String COLOR_FILTER_DANGER_FOREGROUND = RESULTS_PROP_PREFIX + "filter.danger.foreground"; //$NON-NLS-1$
     public static final String COLOR_FILTER_DRAG_HANDLE_BACKGROUND = RESULTS_PROP_PREFIX + "filter.drag.handle.background"; //$NON-NLS-1$
 
+    // Status-bar panel toggles (Value / DDL). Only used in a dark theme - see
+    // ResultSetViewer.styleToggleItems() for why the value looks implausibly dark.
+    public static final String COLOR_TOGGLE_CHECKED_BACKGROUND = RESULTS_PROP_PREFIX + "toggle.checked.background"; //$NON-NLS-1$
+
 
     public static final String SQL_EDITOR_COLOR_KEYWORD = SQL_EDITOR_PROP_PREFIX + "color.keyword.foreground"; //$NON-NLS-1$
     public static final String SQL_EDITOR_COLOR_DATATYPE = SQL_EDITOR_PROP_PREFIX + "color.datatype.foreground"; //$NON-NLS-1$

@@ -16,6 +16,7 @@
  */
 package org.jkiss.dbeaver.ui.swt.windows;
 
+import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Rectangle;
@@ -27,6 +28,7 @@ import org.eclipse.swt.internal.win32.RECT;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.ToolBar;
+import org.eclipse.ui.PlatformUI;
 import org.jkiss.code.NotNull;
 import org.jkiss.dbeaver.runtime.IPluginService;
 import org.jkiss.dbeaver.ui.UIStyles;
@@ -68,27 +70,60 @@ public class ToolBarRenderFix implements IPluginService {
     private volatile boolean isEnabled = false;
     private volatile boolean isDeactivating = false;
 
+    private IPropertyChangeListener themeListener;
+
     public ToolBarRenderFix() {
     }
 
     @Override
     public void activateService() {
-        if (UIStyles.isDarkTheme() && System.getProperty("os.name").contains("Windows 11") && !this.isEnabled) {
-            if (this.windowCallback == null) {
-                this.windowCallback = new Callback(this, "customWindowProc", 4); //$NON-NLS-1$
-            }
-            this.isEnabled = true;
-            this.isDeactivating = false;
-            this.eventFilter = new DisplayEventFilter(UIUtils.getDisplay(), new int[]{ SWT.Paint, SWT.Resize }, event -> {
-                if (event.widget instanceof ToolBar t && t.getData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME) == null) {
-                    t.setData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME, new ToolbarSubclassHandler(t));
-                }
-            });
+        if (!System.getProperty("os.name").contains("Windows 11")) {
+            return;
+        }
+        // NaviEaver: the dark-theme test cannot be made here, which is why this fix silently did
+        // nothing as soon as dark themes became selectable. Plugin services are activated from
+        // ApplicationWorkbenchWindowAdvisor.preWindowOpen(), before the e4 CSS engine has applied
+        // the stylesheet, and UIStyles.isDarkTheme() infers darkness from
+        // AbstractTextEditor.Color.Background - a preference the dark stylesheet writes at runtime
+        // and which is never persisted into the workspace. So at activation time it always reads
+        // "light". Deferring the test until the event loop turns gets the real answer, and the
+        // theme listener keeps it right when the user switches theme without restarting.
+        UIUtils.asyncExec(this::updateEnablement);
+        try {
+            this.themeListener = event -> UIUtils.asyncExec(this::updateEnablement);
+            PlatformUI.getWorkbench().getThemeManager().addPropertyChangeListener(this.themeListener);
+        } catch (Exception e) {
+            // Workbench may not be available yet in some configurations - the deferred check above
+            // still covers the normal startup path.
+            this.themeListener = null;
         }
     }
 
-    @Override
-    public void deactivateService() {
+    private void updateEnablement() {
+        if (UIStyles.isDarkTheme()) {
+            enableFix();
+        } else {
+            disableFix();
+        }
+    }
+
+    private void enableFix() {
+        if (this.isEnabled) {
+            return;
+        }
+        if (this.windowCallback == null) {
+            this.windowCallback = new Callback(this, "customWindowProc", 4); //$NON-NLS-1$
+        }
+        this.isEnabled = true;
+        this.isDeactivating = false;
+        this.eventFilter = new DisplayEventFilter(UIUtils.getDisplay(), new int[]{ SWT.Paint, SWT.Resize }, event -> {
+            if (event.widget instanceof ToolBar t && t.getData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME) == null) {
+                t.setData(DBEAVER_TOOLBAR_SUBCLASS_HANDLER_PROP_NAME, new ToolbarSubclassHandler(t));
+            }
+        });
+    }
+
+    private void disableFix() {
         // we should prevent Callback from dispose while there are any toolbars that could reference it
         if (this.isEnabled) {
             this.isDeactivating = true;
@@ -98,6 +133,19 @@ public class ToolBarRenderFix implements IPluginService {
                 this.eventFilter = null;
             }
         }
+    }
+
+    @Override
+    public void deactivateService() {
+        if (this.themeListener != null) {
+            try {
+                PlatformUI.getWorkbench().getThemeManager().removePropertyChangeListener(this.themeListener);
+            } catch (Exception e) {
+                // workbench already gone
+            }
+            this.themeListener = null;
+        }
+        disableFix();
     }
 
     private void registerHandler(ToolbarSubclassHandler handler) {

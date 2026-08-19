@@ -79,7 +79,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -524,7 +523,6 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
             //   unset, upgrade to e4_default. A user who explicitly picks Classic AFTER
             //   migration is respected because the sentinel is already set.
             // Only the *unset* case is seeded, so a user who picks Dark keeps it.
-            String activeThemeId = null;
             try {
                 org.osgi.service.prefs.Preferences node =
                     InstanceScope.INSTANCE.getNode("org.eclipse.e4.ui.css.swt.theme");
@@ -542,7 +540,6 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
                     node.put("navieaver.lightThemeSeeded", "true");
                     node.flush();
                 }
-                activeThemeId = themeid;
             } catch (Exception e) {
                 log.debug("Could not seed themeid preference", e);
             }
@@ -552,20 +549,14 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
                 display = PlatformUI.createDisplay();
             }
 
-            // NaviEaver: keep the native Win32 chrome (titlebar / dropdowns / scrollbars) on the
-            // same side as the e4 theme. Pinning this to "light" - as it used to - left light
-            // chrome framing a dark workbench once dark themes became selectable.
-            // Best-effort: data key is internal to SWT and may be a no-op on older builds.
-            // The "System" theme follows the OS at runtime, so we leave the key unset there and
-            // let SWT track the OS itself rather than freezing it to whatever it is right now.
-            String swtTheme = resolveSwtApplicationTheme(activeThemeId);
-            if (swtTheme != null) {
-                try {
-                    display.setData("org.eclipse.swt.internal.win32.applicationTheme", swtTheme);
-                } catch (Exception e) {
-                    log.debug("Could not set SWT applicationTheme=" + swtTheme, e);
-                }
-            }
+            // NaviEaver: there is deliberately NO setData("...win32.applicationTheme", ...) here.
+            // That key does not exist: SWT 3.134 reads 29 "org.eclipse.swt.internal.win32.*" data
+            // keys and applicationTheme is not one of them, and no other bundle in the product
+            // reads it either - so the call was inert both when it pinned "light" and when it was
+            // made to follow the theme. Native chrome (title bar, scroll bars, Tree/Table) already
+            // follows the e4 theme because Eclipse's own dark stylesheet sets the keys that do
+            // exist - useShellTitleColoring and useDarkModeExplorerTheme. If native chrome ever
+            // needs overriding, use those two, not applicationTheme.
 
             // Check for resource leaks
             Resource.setNonDisposeHandler(originStack -> log.warn("SWT resource leak detected", originStack));
@@ -573,25 +564,6 @@ public class DBeaverApplication extends DesktopApplicationImpl implements DBPApp
             addIdleListeners();
         }
         return display;
-    }
-
-    /**
-     * NaviEaver: which side the native Win32 chrome should be on for a given e4 theme id.
-     * Returns {@code null} for the System theme, which follows the OS on its own - and for an
-     * unknown/absent id, where guessing would be worse than leaving SWT's default in place.
-     * Dark is matched by substring so a future Eclipse dark variant is picked up too; high
-     * contrast is dark in practice as well.
-     */
-    @Nullable
-    private static String resolveSwtApplicationTheme(@Nullable String themeId) {
-        if (themeId == null) {
-            return null;
-        }
-        String id = themeId.toLowerCase(Locale.ROOT);
-        if (id.contains("e4_system")) {
-            return null;
-        }
-        return id.contains("dark") || id.contains("high-contrast") ? "dark" : "light";
     }
 
     private void addIdleListeners() {

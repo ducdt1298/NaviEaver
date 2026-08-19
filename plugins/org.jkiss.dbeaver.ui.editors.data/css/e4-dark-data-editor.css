@@ -8,16 +8,22 @@
             'org.jkiss.dbeaver.sql.resultset.color.cell.matched.background=139,69,19'
             'org.jkiss.dbeaver.sql.resultset.color.selection.background=80,80,80'
             'org.jkiss.dbeaver.sql.resultset.color.selection.foreground=244,244,244'
-            'org.jkiss.dbeaver.sql.resultset.color.lines.normal=30,30,30'
+            /* Grid lines are LIGHTER than the cell here, not darker as upstream had them:
+               30,30,30 on a 47,47,47 cell is 1.25:1, effectively invisible, and this fork also
+               turns row striping off, so a wide table read as one flat block. */
+            'org.jkiss.dbeaver.sql.resultset.color.lines.normal=76,76,76'
             'org.jkiss.dbeaver.sql.resultset.color.lines.selected=105,105,105'
             'org.jkiss.dbeaver.sql.resultset.color.header.background=57,66,72'
             'org.jkiss.dbeaver.sql.resultset.color.header.foreground=224,224,224'
             'org.jkiss.dbeaver.sql.resultset.color.header.selected.background=90,90,124'
             'org.jkiss.dbeaver.sql.resultset.color.header.border=105,105,105'
-            'org.jkiss.dbeaver.sql.resultset.color.null.foreground=100,100,100'
-            'org.jkiss.dbeaver.sql.resultset.color.binary.foreground=128,128,0'
-            'org.jkiss.dbeaver.sql.resultset.color.boolean.foreground=128,128,128'
-            'org.jkiss.dbeaver.sql.resultset.color.datetime.foreground=92,162,89'
+            'org.jkiss.dbeaver.sql.resultset.color.null.foreground=150,150,150'
+            'org.jkiss.dbeaver.sql.resultset.color.binary.foreground=155,155,0'
+            /* Boolean takes the amber hue the LIGHT theme already uses for it. Upstream's dark
+               value was a gray that failed contrast, and lightening a gray to pass would have
+               made it indistinguishable from the NULL gray. */
+            'org.jkiss.dbeaver.sql.resultset.color.boolean.foreground=205,136,0'
+            'org.jkiss.dbeaver.sql.resultset.color.datetime.foreground=95,166,92'
             'org.jkiss.dbeaver.sql.resultset.color.numeric.foreground=192,192,255'
             'org.jkiss.dbeaver.sql.resultset.color.string.foreground=208,208,208'
 
@@ -27,13 +33,19 @@
                composites, these values paint what the panel draws from Java. */
             'org.jkiss.dbeaver.sql.resultset.filter.panel.background=58,64,67'
             'org.jkiss.dbeaver.sql.resultset.filter.panel.foreground=214,219,221'
-            'org.jkiss.dbeaver.sql.resultset.filter.row.selection.background=30,74,69'
-            'org.jkiss.dbeaver.sql.resultset.filter.paren.foreground=32,178,164'
-            'org.jkiss.dbeaver.sql.resultset.filter.field.foreground=122,162,247'
-            'org.jkiss.dbeaver.sql.resultset.filter.operator.foreground=154,165,172'
+            'org.jkiss.dbeaver.sql.resultset.filter.row.selection.background=41,101,94'
+            'org.jkiss.dbeaver.sql.resultset.filter.paren.foreground=34,190,175'
+            'org.jkiss.dbeaver.sql.resultset.filter.field.foreground=170,196,250'
+            'org.jkiss.dbeaver.sql.resultset.filter.operator.foreground=172,181,187'
             'org.jkiss.dbeaver.sql.resultset.filter.value.foreground=214,219,221'
-            'org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground=128,138,145'
-            'org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground=118,126,132'
-            'org.jkiss.dbeaver.sql.resultset.filter.danger.foreground=240,138,120'
+            'org.jkiss.dbeaver.sql.resultset.filter.placeholder.foreground=157,165,170'
+            'org.jkiss.dbeaver.sql.resultset.filter.disabled.foreground=157,165,170'
+            'org.jkiss.dbeaver.sql.resultset.filter.danger.foreground=241,144,126'
             'org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background=85,96,106'
+
+            /* Status-bar panel toggles. Deliberately far darker than it looks: Windows blends its
+               own checked highlight over whatever we set, measured as obs = 0.8*base + 51 on all
+               three channels, so this shows up as roughly #394d4a. Paired with white text it stays
+               above 4.5:1 even if that blend factor doubles on another Windows build. */
+            'org.jkiss.dbeaver.sql.resultset.toggle.checked.background=8,32,29'
 }

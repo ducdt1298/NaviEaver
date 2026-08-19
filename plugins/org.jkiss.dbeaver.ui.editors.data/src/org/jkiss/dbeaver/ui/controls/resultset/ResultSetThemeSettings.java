@@ -106,6 +106,8 @@ public class ResultSetThemeSettings extends ThemeListener {
     public volatile Color filterDangerForeground;
     @ThemeColor(ThemeConstants.COLOR_FILTER_DRAG_HANDLE_BACKGROUND)
     public volatile Color filterDragHandleBackground;
+    @ThemeColor(ThemeConstants.COLOR_TOGGLE_CHECKED_BACKGROUND)
+    public volatile Color toggleCheckedBackground;
 
     public static final ResultSetThemeSettings instance = new ResultSetThemeSettings();
 }

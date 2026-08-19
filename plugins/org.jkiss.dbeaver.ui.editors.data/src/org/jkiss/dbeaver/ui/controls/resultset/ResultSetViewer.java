@@ -194,6 +194,9 @@ public class ResultSetViewer extends Viewer
     // NaviEaver: status-bar panel toggles owned by this viewer (see PanelToggleAction).
     private PanelToggleAction valuePanelToggle;
     private PanelToggleAction ddlPanelToggle;
+    // The contribution items behind the two toggles - kept so styleToggleItems() can reach the
+    // ToolItem widgets, which is the only way to override how Windows paints their checked state.
+    private final List<ActionContributionItem> panelToggleItems = new ArrayList<>();
     private Composite statusBar;
     private StatusLabel statusLabel;
     private ActiveStatusMessage rowCountLabel;
@@ -1191,6 +1194,7 @@ public class ResultSetViewer extends Viewer
         if (ddlPanelToggle != null) {
             ddlPanelToggle.syncState();
         }
+        styleToggleItems();
         // Still needed for the *contributed* toggles - the panel context menu built by
         // fillPanelsMenu() uses CommandContributionItem, which can only be refreshed this way.
         ICommandService commandService = site.getService(ICommandService.class);
@@ -5566,6 +5570,42 @@ public class ResultSetViewer extends Viewer
      * descriptor so the button always matches what the panel calls itself.
      */
     @Nullable
+    /**
+     * NaviEaver: paint the checked state of the Value / DDL toggles ourselves in a dark theme.
+     * <p>
+     * Windows 11 draws a checked toolbar item with a light background, which on a dark status bar
+     * is a bright slab with unreadable text on it. {@code ToolBarRenderFix} exists for the same
+     * family of problem but is aimed at hovered items, and its classic-renderer output is light
+     * too, so neither path helps here. Setting the item colours directly is the only lever that
+     * does not depend on how the platform themes the control.
+     * <p>
+     * Light theme is left completely alone: the native checked look is correct there, which is why
+     * this only ever assigns colours when {@link UIStyles#isDarkTheme()}.
+     * <p>
+     * The colour we ask for is not the colour that appears. Windows blends its own checked
+     * highlight on top, measured as {@code shown = 0.8 * asked + 51} on every channel (asking for
+     * 41,101,94 produced 84,132,126), so the theme value is deliberately near-black teal and shows
+     * up around #394d4a. Paired with white text that clears 4.5:1 even if the blend factor doubles
+     * on another Windows build - which a mid-tone teal does not: it measured 2.6:1.
+     */
+    private void styleToggleItems() {
+        if (!UIStyles.isDarkTheme()) {
+            return;
+        }
+        Color checkedBackground = ResultSetThemeSettings.instance.toggleCheckedBackground;
+        Color foreground = UIStyles.COLOR_WHITE;
+        for (ActionContributionItem item : panelToggleItems) {
+            if (!(item.getWidget() instanceof ToolItem toolItem) || toolItem.isDisposed()) {
+                continue;
+            }
+            boolean checked = item.getAction() != null && item.getAction().isChecked();
+            // null resets an item to however the platform would paint it, which is what we want
+            // for the unchecked state - that one already looks right (see the Record toggle).
+            toolItem.setBackground(checked ? checkedBackground : null);
+            toolItem.setForeground(checked ? foreground : null);
+        }
+    }
+
     private PanelToggleAction addPanelToggle(@NotNull ToolBarManager toolBar, @NotNull String panelId) {
         ResultSetPanelDescriptor descriptor = ResultSetPresentationRegistry.getInstance().getPanel(panelId);
         if (descriptor == null) {
@@ -5577,6 +5617,7 @@ public class ResultSetViewer extends Viewer
         // Render as icon + text, matching the rest of this right-edge toolbar
         item.setMode(ActionContributionItem.MODE_FORCE_TEXT);
         toolBar.add(item);
+        panelToggleItems.add(item);
         return action;
     }
 

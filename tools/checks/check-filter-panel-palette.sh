@@ -32,11 +32,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # 1. reference set: the id tails declared in ThemeConstants
-grep -o 'RESULTS_PROP_PREFIX + "filter\.[a-z.]*"' "$TC" \
-    | sed 's/.*"\(filter\.[a-z.]*\)"/\1/' | sort -u > "$tmp/ref"
+grep -o '"\(filter\|toggle\)\.[a-z.]*"' "$TC" | tr -d '"' | sort -u > "$tmp/ref"
 count=$(wc -l < "$tmp/ref")
 if [ "$count" -eq 0 ]; then
-    echo "FAIL: no filter.* constants found in $TC"
+    echo "FAIL: no filter.*/toggle.* constants found in $TC"
     exit 1
 fi
 
@@ -48,17 +47,17 @@ compare() { # <label> <file-of-tails>
     fi
 }
 
-grep -o "id=\"$PRE"'filter\.[a-z.]*"' "$XML" | sed "s/.*$PRE//; s/\"$//" | sort -u > "$tmp/xml"
+grep -o "id=\"$PRE"'\(filter\|toggle\)\.[a-z.]*"' "$XML" | sed "s/.*$PRE//; s/\"$//" | sort -u > "$tmp/xml"
 compare "plugin.xml <colorDefinition> ids" "$tmp/xml"
 
-grep -o "'$PRE"'filter\.[a-z.]*=' "$DARK_CSS" | sed "s/'$PRE//; s/=$//" | sort -u > "$tmp/css"
+grep -o "'$PRE"'\(filter\|toggle\)\.[a-z.]*=' "$DARK_CSS" | sed "s/'$PRE//; s/=$//" | sort -u > "$tmp/css"
 compare "e4-dark-data-editor.css values" "$tmp/css"
 
-grep -o "colorDefinition\.$PRE"'filter\.[a-z.]*\.label' "$NLS" \
+grep -o "colorDefinition\.$PRE"'\(filter\|toggle\)\.[a-z.]*\.label' "$NLS" \
     | sed "s/colorDefinition\.$PRE//; s/\.label$//" | sort -u > "$tmp/nls_label"
 compare "bundle.properties .label keys" "$tmp/nls_label"
 
-grep -o "colorDefinition\.$PRE"'filter\.[a-z.]*\.description' "$NLS" \
+grep -o "colorDefinition\.$PRE"'\(filter\|toggle\)\.[a-z.]*\.description' "$NLS" \
     | sed "s/colorDefinition\.$PRE//; s/\.description$//" | sort -u > "$tmp/nls_desc"
 compare "bundle.properties .description keys" "$tmp/nls_desc"
 

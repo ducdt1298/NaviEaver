@@ -1379,6 +1379,13 @@
             value="139, 148, 155">
             <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.filter.drag.handle.background.description</description>
         </colorDefinition>
+        <colorDefinition
+            label="%colorDefinition.org.jkiss.dbeaver.sql.resultset.toggle.checked.background.label"
+            categoryId="org.jkiss.dbeaver.ui.presentation.results"
+            id="org.jkiss.dbeaver.sql.resultset.toggle.checked.background"
+            value="223, 242, 238">
+            <description>%colorDefinition.org.jkiss.dbeaver.sql.resultset.toggle.checked.background.description</description>
+        </colorDefinition>
     </extension>
 
     <extension point="org.eclipse.e4.ui.css.swt.theme">
