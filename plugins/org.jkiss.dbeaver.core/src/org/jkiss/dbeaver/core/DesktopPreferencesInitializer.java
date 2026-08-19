@@ -68,6 +68,8 @@ public class DesktopPreferencesInitializer extends AbstractPreferenceInitializer
         // NaviEaver: hide Eclipse system status line (ICT / en_US / general status).
         // The result-set bottom bar already shows row-count / timing.
         PrefUtils.setDefaultPreferenceValue(store, DBeaverPreferences.UI_STATUS_BAR_SHOW_STATUS_LINE, false);
+        // SWT can only rescale at runtime on Windows; elsewhere the Eclipse zoom-restart prompt never helps.
+        PrefUtils.setDefaultPreferenceValue(store, DBeaverPreferences.UI_SHOW_ZOOM_RESTART_PROMPT, RuntimeUtils.isWindows());
 
         PrefUtils.setDefaultPreferenceValue(store, DBeaverPreferences.UI_KEEP_DATABASE_EDITORS, true);
         PrefUtils.setDefaultPreferenceValue(store, DBeaverPreferences.UI_KEEP_DATABASE_EDITORS_ON_DISCONNECT, true);

@@ -70,12 +70,17 @@ CTabFolder {
     swt-tab-outline: '#org-eclipse-ui-workbench-INACTIVE_TAB_OUTLINE_COLOR';
 }
 
-/* ############################# NaviEaver graphite-light palette ############################# */
-/* Light workspace, graphite chrome, teal selection/accent, amber warning/action accents. */
+/* ############################# NaviEaver light palette ############################# */
+/* Light workspace throughout, teal selection/accent, amber warning/action accents. */
 
+/* The trim bar and its toolbars must match. An earlier graphite-chrome attempt set these to
+   #2f363b, but of the three dark rules only this one ever matched in Eclipse 2026-06 - the
+   trim bar itself and the status line stayed light (#f8f8f8 / #f5f7f8). That left a lone dark
+   band across the toolbar row, with near-black text (#1f2529) sitting on it and barely
+   readable. Matching the platform trim colour keeps the whole chrome coherent. */
 .MTrimBar, .TrimStack,
 .MTrimBar ToolBar, .TrimStack ToolBar {
-    background-color: #2f363b;
+    background-color: #f8f8f8;
     color: #1f2529;
 }
 
@@ -111,9 +116,11 @@ Button {
     color: #1f2529;
 }
 
+/* Kept light for the same reason: the workbench already paints the status line #f5f7f8, and a
+   dark override would only take effect on some platforms, reintroducing the mismatch above. */
 #org-eclipse-ui-StatusLine {
-    background-color: #2f363b;
-    color: #d7dde0;
+    background-color: #f5f7f8;
+    color: #1f2529;
 }
 
 Section, .View Section {

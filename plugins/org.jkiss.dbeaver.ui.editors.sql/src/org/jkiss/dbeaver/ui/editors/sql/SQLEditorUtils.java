@@ -39,6 +39,7 @@ import org.jkiss.dbeaver.model.app.DBPPlatformDesktop;
 import org.jkiss.dbeaver.model.app.DBPProject;
 import org.jkiss.dbeaver.model.connection.DBPDriver;
 import org.jkiss.dbeaver.model.exec.DBCExecutionContext;
+import org.jkiss.dbeaver.model.struct.DBSObject;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceListener;
 import org.jkiss.dbeaver.model.preferences.DBPPreferenceStore;
 import org.jkiss.dbeaver.model.rcp.RCPProject;
@@ -738,9 +739,32 @@ public class SQLEditorUtils {
     }
 
     public static boolean openNewSqlConsoleAndTryConnect(@NotNull DBPDataSourceContainer container, @NotNull Consumer<SQLEditor> onConnected) {
+        return openNewSqlConsoleAndTryConnect(container, null, null, onConnected);
+    }
+
+    /**
+     * NaviEaver: opens the console aimed at a specific execution context and object.
+     * <p>
+     * The two-argument form passes {@code null} for both, which is how the AI chat's Run button
+     * ended up on the wrong database: with neither an execution context nor a selected object,
+     * {@code EditorUtils.setInputDataSource} writes no {@code default-catalog}/{@code default-schema}
+     * onto the editor input, so a console on a separate connection has nothing to adopt and falls
+     * back to the datasource-wide default.
+     * <p>
+     * {@code selectedObject} is the one that matters in separate-connection mode: {@code UIServiceSQLImpl}
+     * takes the container-only branch there even when an execution context is supplied, and only the
+     * selected object survives into the navigator context.
+     */
+    public static boolean openNewSqlConsoleAndTryConnect(
+        @NotNull DBPDataSourceContainer container,
+        @Nullable DBCExecutionContext executionContext,
+        @Nullable DBSObject selectedObject,
+        @NotNull Consumer<SQLEditor> onConnected
+    ) {
         UIServiceSQL serviceSQL = DBWorkbench.getService(UIServiceSQL.class);
         if (serviceSQL != null) {
-            SQLEditor editor = (SQLEditor) serviceSQL.openSQLConsole(container, null, null, "Console", "");
+            SQLEditor editor = (SQLEditor) serviceSQL.openSQLConsole(
+                container, executionContext, selectedObject, "Console", "");
             EditorConnector connector = new EditorConnector(editor, container, onConnected);
             connector.engage();
             return true;

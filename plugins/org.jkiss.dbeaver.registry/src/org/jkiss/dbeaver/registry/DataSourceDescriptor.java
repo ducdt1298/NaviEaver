@@ -30,6 +30,7 @@ import org.jkiss.dbeaver.model.access.*;
 import org.jkiss.dbeaver.model.app.DBPDataSourceRegistry;
 import org.jkiss.dbeaver.model.app.DBPProject;
 import org.jkiss.dbeaver.model.app.DBPWorkspace;
+import org.jkiss.dbeaver.model.auth.SMObjectType;
 import org.jkiss.dbeaver.model.connection.*;
 import org.jkiss.dbeaver.model.data.DBDDataFormatterProfile;
 import org.jkiss.dbeaver.model.data.DBDFormatSettings;
@@ -45,12 +46,8 @@ import org.jkiss.dbeaver.model.navigator.DBNBrowseSettings;
 import org.jkiss.dbeaver.model.net.*;
 import org.jkiss.dbeaver.model.preferences.DBPPropertySource;
 import org.jkiss.dbeaver.model.rm.RMProjectType;
-import org.jkiss.dbeaver.model.runtime.AbstractJob;
-import org.jkiss.dbeaver.model.runtime.DBRProcessDescriptor;
-import org.jkiss.dbeaver.model.runtime.DBRProgressMonitor;
-import org.jkiss.dbeaver.model.runtime.DBRShellCommand;
+import org.jkiss.dbeaver.model.runtime.*;
 import org.jkiss.dbeaver.model.secret.*;
-import org.jkiss.dbeaver.model.security.SMObjectType;
 import org.jkiss.dbeaver.model.sql.SQLDialectMetadata;
 import org.jkiss.dbeaver.model.struct.DBSInstance;
 import org.jkiss.dbeaver.model.struct.DBSObject;
@@ -533,7 +530,9 @@ public class DataSourceDescriptor
         this.secretsContainsDatabaseCreds = false;
         this.availableSharedCredentials = null;
         this.selectedSharedCredentials = null;
-        if (sharedCredentials) {
+        // we need to reset username and password for connection that are not connected to database
+        // in some cases, when connection is established, username is needed (e.g. retrieving current user info in Cubrid)
+        if (sharedCredentials && !isConnected()) {
             // For shared credentials reset cache also
             connectionInfo.setUserName(null);
             connectionInfo.setUserPassword(null);
@@ -782,8 +781,8 @@ public class DataSourceDescriptor
     @Override
     public DBSObject refreshObject(@NotNull DBRProgressMonitor monitor)
         throws DBException {
-        if (dataSource instanceof DBPRefreshableObject) {
-            dataSource = (DBPDataSource) ((DBPRefreshableObject) dataSource).refreshObject(monitor);
+        if (dataSource instanceof DBPRefreshableObject refreshableObject) {
+            dataSource = (DBPDataSource) refreshableObject.refreshObject(monitor);
         } else {
             this.reconnect(monitor, false);
         }
@@ -859,9 +858,9 @@ public class DataSourceDescriptor
     }
 
     @Override
-    public boolean persistConfiguration() {
+    public boolean persistConfiguration(boolean forcePersistSecrets) {
         try {
-            registry.updateDataSource(this);
+            registry.updateDataSource(this, forcePersistSecrets);
         } catch (DBException e) {
             DBWorkbench.getPlatformUI().showError("Datasource update error", "Error updating datasource", e);
             return false;
@@ -888,7 +887,7 @@ public class DataSourceDescriptor
             this.originalShareCredentials = isSharedCredentials();
         }
         // Save only if secrets were already resolved or it is a new connection
-        if (secretsResolved || (force && getProject().isUseSecretStorage())) {
+        if ((secretsResolved || force) && getProject().isUseSecretStorage()) {
             DBSSecretController secretController = DBSSecretController.getProjectSecretController(getProject());
             persistSecrets(secretController, isNewDataSource);
         }
@@ -1074,7 +1073,7 @@ public class DataSourceDescriptor
     }
 
     @Nullable
-    protected DBPDataSource openConnectionDetached(@NotNull DBRProgressMonitor monitor, boolean detachedProcess) {
+    protected DBPDataSource openConnectionDetached(@NotNull DBRProgressMonitor monitor, boolean detachedProcess) throws DBException {
         return null;
     }
 
@@ -1130,6 +1129,7 @@ public class DataSourceDescriptor
                     monitor.done();
                 }
             }
+            resolvePropertiesFromProfile();
 
             // 2. Get credentials from global provider
             if (!authProvidedFromOrigin) {
@@ -1150,7 +1150,6 @@ public class DataSourceDescriptor
                 }
             }
 
-            resolvePropertiesFromProfile();
             patchConnectionProperties(monitor, resolvedConnectionInfo);
 
             // Handle tunnelHandler
@@ -1189,38 +1188,10 @@ public class DataSourceDescriptor
                 }
 
                 if (tunnelConfiguration != null) {
-                    // SSH tunneling can be disabled in multi-user apps
-                    DBPWorkspace workspace = getProject().getWorkspace();
-                    if (!workspace.supportsRealmFeature(DBAPermissionRealm.FEATURE_SSH_TUNNELING)) {
-                        throw new DBException(
-                            "SSH tunneling is required for this connection, but it is currently disabled. Please contact your administrator.");
-                    }
-
                     monitor.subTask("Initialize tunnel");
-                    tunnelHandler = tunnelConfiguration.createHandler(DBWTunnel.class);
-                    try {
-                        if (!tunnelConfiguration.isSavePassword()) {
-                            DBWTunnel.AuthCredentials rc = tunnelHandler.getRequiredCredentials(tunnelConfiguration);
-                            if (rc != DBWTunnel.AuthCredentials.NONE) {
-                                if (!askForPassword(this, tunnelConfiguration, rc)) {
-                                    tunnelHandler = null;
-                                    return false;
-                                }
-                            }
-                        }
-                        // We need to resolve jump server differently due to it being a part of ssh configuration
-                        DBExecUtils.startContextInitiation(this);
-                        try {
-                            DBPDataSourceProvider dataSourceProvider = driver.getDataSourceProvider();
-                            if (dataSourceProvider instanceof DBWHandlerConfigurator) {
-                                ((DBWHandlerConfigurator) dataSourceProvider).activateHandler(tunnelHandler, resolvedConnectionInfo, tunnelConfiguration);
-                            }
-                            resolvedConnectionInfo = tunnelHandler.initializeHandler(monitor, tunnelConfiguration, resolvedConnectionInfo);
-                        } finally {
-                            DBExecUtils.finishContextInitiation(this);
-                        }
-                    } catch (Exception e) {
-                        throw new DBCException("Error initializing tunnel", e);
+                    resolvedConnectionInfo = initTunnelHandler(monitor, tunnelConfiguration, resolvedConnectionInfo);
+                    if (resolvedConnectionInfo == null) {
+                        return false;
                     }
                     monitor.worked(1);
                 }
@@ -1229,10 +1200,26 @@ public class DataSourceDescriptor
 
                 openDataSource(monitor, initialize);
 
-                try {
-                    log.debug("Connected (" + getId() + ", " + getPropertyDriver() + ")");
-                } catch (Throwable e) {
-                    log.debug("Connected (" + getId() + ", driver unknown)");
+                if (dataSource != null) {
+                    DBPDataSourceInfo info = dataSource.getInfo();
+                    log.debug(
+                        """
+                        Connected to a datasource:
+                            id='%s',
+                            databaseProductName='%s',
+                            databaseProductVersion='%s',
+                            driverName='%s',
+                            driverVersion='%s'.
+                        """.formatted(
+                            id,
+                            info.getDatabaseProductName(),
+                            info.getDatabaseProductVersion(),
+                            info.getDriverName(),
+                            info.getDriverVersion()
+                        )
+                    );
+                } else {
+                    log.debug("Connected to datasource with id=" + id);
                 }
 
                 this.connectFailed = false;
@@ -1258,15 +1245,7 @@ public class DataSourceDescriptor
                 }
             }
 
-            if (tunnelHandler != null) {
-                try {
-                    tunnelHandler.closeTunnel(monitor);
-                } catch (Exception e1) {
-                    log.error("Error closing tunnel", e1);
-                } finally {
-                    tunnelHandler = null;
-                }
-            }
+            closeTunnelHandler(monitor);
             if (isSharedCredentials()) {
                 this.resetAllSecrets();
             }
@@ -1280,6 +1259,58 @@ public class DataSourceDescriptor
             }
         } finally {
             monitor.done();
+        }
+    }
+
+    @Nullable
+    protected DBPConnectionConfiguration initTunnelHandler(
+        @NotNull DBRProgressMonitor monitor,
+        @NotNull DBWHandlerConfiguration tunnelConfiguration,
+        @NotNull DBPConnectionConfiguration connectionInfo
+    ) throws DBException {
+        // SSH tunneling can be disabled in multi-user apps
+        DBPWorkspace workspace = getProject().getWorkspace();
+        if (!workspace.supportsRealmFeature(DBAPermissionRealm.FEATURE_SSH_TUNNELING)) {
+            throw new DBException(
+                "SSH tunneling is required for this connection, but it is currently disabled. Please contact your administrator.");
+        }
+
+        tunnelHandler = tunnelConfiguration.createHandler(DBWTunnel.class);
+        try {
+            if (!tunnelConfiguration.isSavePassword()) {
+                DBWTunnel.AuthCredentials rc = tunnelHandler.getRequiredCredentials(tunnelConfiguration);
+                if (rc != DBWTunnel.AuthCredentials.NONE) {
+                    if (!askForPassword(this, tunnelConfiguration, rc)) {
+                        tunnelHandler = null;
+                        return null;
+                    }
+                }
+            }
+            // We need to resolve jump server differently due to it being a part of ssh configuration
+            DBExecUtils.startContextInitiation(this);
+            try {
+                DBPDataSourceProvider dataSourceProvider = driver.getDataSourceProvider();
+                if (dataSourceProvider instanceof DBWHandlerConfigurator) {
+                    ((DBWHandlerConfigurator) dataSourceProvider).activateHandler(tunnelHandler, connectionInfo, tunnelConfiguration);
+                }
+                return tunnelHandler.initializeHandler(monitor, tunnelConfiguration, connectionInfo);
+            } finally {
+                DBExecUtils.finishContextInitiation(this);
+            }
+        } catch (Exception e) {
+            throw new DBCException("Error initializing tunnel", e);
+        }
+    }
+
+    protected void closeTunnelHandler(@NotNull DBRProgressMonitor monitor) {
+        if (tunnelHandler != null) {
+            try {
+                tunnelHandler.closeTunnel(monitor);
+            } catch (Throwable e) {
+                log.error("Error closing tunnel", e);
+            } finally {
+                tunnelHandler = null;
+            }
         }
     }
 
@@ -1313,12 +1344,15 @@ public class DataSourceDescriptor
         // Update config from profile
         if (!CommonUtils.isEmpty(resolvedConnectionInfo.getConfigProfileName())) {
             // Update config from profile
-            DBWNetworkProfile profile = registry.getNetworkProfile(
+            DBWNetworkProfile profile = registry.getNetworkProfiles().getProfile(
                 resolvedConnectionInfo.getConfigProfileSource(),
                 resolvedConnectionInfo.getConfigProfileName());
             if (profile != null) {
                 if (secretController != null) {
                     profile.resolveSecrets(secretController);
+                } else if (profile.isGlobal() && !DBWorkbench.isMultiuserOrDistributed()) {
+                    // Global profile secrets are stored in global secret controller for desktop apps
+                    profile.resolveSecrets(DBSSecretController.getGlobalSecretController());
                 }
                 for (DBWHandlerConfiguration handlerCfg : profile.getConfigurations()) {
                     if (handlerCfg.isEnabled()) {
@@ -1336,7 +1370,7 @@ public class DataSourceDescriptor
 
     }
 
-    private void resolveSecretsIfNeeded() throws DBException {
+    protected void resolveSecretsIfNeeded() throws DBException {
         if (secretsResolved || !getProject().isUseSecretStorage()) {
             return;
         }
@@ -1406,6 +1440,7 @@ public class DataSourceDescriptor
         DBPConnectionConfiguration info = getActualConnectionConfiguration();
         DBRShellCommand command = info.getEvent(eventType);
         if (command != null && command.isEnabled()) {
+            ConfirmedShellCommandsManager.getInstance().validateCommandByUser(command, approveByUserAdditionalContext(eventType));
             final DBRProcessDescriptor processDescriptor = new DBRProcessDescriptor(command, getVariablesResolver(true));
 
             monitor.subTask("Execute process " + processDescriptor.getName());
@@ -1448,6 +1483,16 @@ public class DataSourceDescriptor
         }
     }
 
+    @NotNull
+    private String approveByUserAdditionalContext(@NotNull DBPConnectionEventType eventType) {
+        return NLS.bind(
+            RegistryMessages.connection_add_shell_cmd_context_description,
+            getProject().getName(),
+            getName(),
+            eventType.getTitle()
+        );
+    }
+
     @Override
     public boolean disconnect(@NotNull final DBRProgressMonitor monitor) {
         return disconnect(monitor, true);
@@ -1466,7 +1511,6 @@ public class DataSourceDescriptor
         connecting = true;
         releaseDataSourceUsers(monitor);
         try {
-            closeConnectionDetached();
             monitor.beginTask("Disconnect from '" + getName() + "'", 5 + dataSource.getAvailableInstances().size());
 
             processEvents(monitor, DBPConnectionEventType.BEFORE_DISCONNECT);
@@ -1500,16 +1544,13 @@ public class DataSourceDescriptor
             if (dataSource != null) {
                 dataSource.shutdown(monitor);
             }
+            closeConnectionDetached();
             monitor.worked(1);
 
             // Close tunnelHandler
             if (tunnelHandler != null) {
                 monitor.subTask("Close tunnel");
-                try {
-                    tunnelHandler.closeTunnel(monitor);
-                } catch (Throwable e) {
-                    log.error("Error closing tunnel", e);
-                }
+                closeTunnelHandler(monitor);
             }
             monitor.worked(1);
 
@@ -2196,11 +2237,16 @@ public class DataSourceDescriptor
             // Handlers. If config profile is set then props are saved there
             DBWNetworkProfile activeProfile = CommonUtils.isEmpty(connectionInfo.getConfigProfileName())
                 ? null
-                : this.getRegistry().getNetworkProfile(connectionInfo.getConfigProfileSource(), connectionInfo.getConfigProfileName());
+                : this.getRegistry().getNetworkProfiles().getProfile(
+                    connectionInfo.getConfigProfileSource(),
+                    connectionInfo.getConfigProfileName()
+                );
 
             List<Map<String, Object>> handlersConfigs = new ArrayList<>();
             for (DBWHandlerConfiguration hc : connectionInfo.getHandlers()) {
-                DBWHandlerConfiguration profileConfig = activeProfile == null ? null : activeProfile.getConfiguration(hc.getHandlerDescriptor());
+                DBWHandlerConfiguration profileConfig = activeProfile == null ?
+                    null :
+                    activeProfile.getConfiguration(hc.getHandlerDescriptor());
                 if (profileConfig == null || !profileConfig.isEnabled()) {
                     Map<String, Object> handlerProps = hc.saveToSecret();
                     if (!handlerProps.isEmpty()) {
@@ -2232,9 +2278,11 @@ public class DataSourceDescriptor
         if (secretValue == null) {
             if (DBWorkbench.isDistributed()) {
                 // In distributed mode we reset saved password in case of null secret
-                connectionInfo.getHandlers().forEach(handler ->
-                    handler.setSavePassword(false)
-                );
+                connectionInfo.getHandlers().forEach(handler -> {
+                    if (connectionInfo.getConfigProfileName() == null) {
+                        handler.setSavePassword(false);
+                    }
+                });
                 savePassword = false;
             }
             return;
@@ -2304,7 +2352,8 @@ public class DataSourceDescriptor
         if (!isSharedCredentials()) {
             connectionInfo.getHandlers().forEach(
                 handler -> {
-                    if (!handlersFromSecret.contains(handler.getId())) {
+                    // password can be stored in config profile, so we don't reset it if config profile is set
+                    if (connectionInfo.getConfigProfileName() == null && !handlersFromSecret.contains(handler.getId())) {
                         handler.setSavePassword(false);
                     }
                 }

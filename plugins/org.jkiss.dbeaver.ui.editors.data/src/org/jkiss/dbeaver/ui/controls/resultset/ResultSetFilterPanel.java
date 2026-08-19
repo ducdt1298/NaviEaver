@@ -560,8 +560,22 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         filtersText = headerToolbar;
     }
 
+    /**
+     * NaviEaver: applied once when a tab is restored after a restart. Kept separate from the
+     * toggle handlers so restoring never fires the side effects of a user click.
+     */
+    void restorePanelState(boolean filterOpen, boolean sortOpen) {
+        if (filterOpen) {
+            setConditionsVisible(true);
+        }
+        if (sortOpen) {
+            setSortVisible(true);
+        }
+    }
+
     private void setConditionsVisible(boolean visible) {
         conditionsVisible = visible;
+        viewer.setFilterPanelsState(conditionsVisible, sortVisible);
         ((GridData) conditionsArea.getLayoutData()).exclude = !visible;
         conditionsArea.setVisible(visible);
         filterToggle.setSelection(visible);
@@ -1127,7 +1141,9 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
         String where = FilterWhereClauseBuilder.buildWhereClause(conditionRows, viewer.getDataSource());
         DBDDataFilter newFilter = new DBDDataFilter(viewer.getModel().getDataFilter());
         // Clear per-attribute criteria so the raw WHERE we just built is the only filter.
-        newFilter.getConstraints().forEach(c -> c.setCriteria(null));
+        for (DBDAttributeConstraint c : newFilter.getConstraints()) {
+            c.setCriteria(null);
+        }
         newFilter.setWhere(CommonUtils.isEmpty(where) ? null : where);
         viewer.setDataFilter(newFilter, true);
     }
@@ -1197,6 +1213,7 @@ class ResultSetFilterPanel extends Composite implements IContentProposalProvider
 
     private void setSortVisible(boolean visible) {
         sortVisible = visible;
+        viewer.setFilterPanelsState(conditionsVisible, sortVisible);
         ((GridData) sortArea.getLayoutData()).exclude = !visible;
         sortArea.setVisible(visible);
         sortToggle.setSelection(visible);

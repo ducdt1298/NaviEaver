@@ -5,8 +5,8 @@ Bundle-Name: DBeaver Application Standalone
 Bundle-SymbolicName: org.jkiss.dbeaver.ui.app.standalone;singleton:=true
 Bundle-Activator: org.jkiss.dbeaver.ui.app.standalone.internal.CoreApplicationActivator
 Bundle-ActivationPolicy: lazy
-Bundle-Version: 26.1.0.qualifier
-Bundle-Release-Date: 20260501
+Bundle-Version: 26.1.5.qualifier
+Bundle-Release-Date: 20260817
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Export-Package: org.jkiss.dbeaver.ui.app.standalone,
  org.jkiss.dbeaver.ui.app.standalone.rpc
@@ -24,6 +24,7 @@ Require-Bundle: org.eclipse.e4.ui.css.core,
  org.jkiss.dbeaver.model.rcp,
  org.jkiss.dbeaver.core,
  org.jkiss.dbeaver.ui,
+ org.jkiss.dbeaver.ui.app.config,
  org.jkiss.dbeaver.ui.editors.base,
  org.jkiss.dbeaver.ui.navigator,
  org.eclipse.ui.views.log

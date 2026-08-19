@@ -63,6 +63,7 @@ $RECYCLE.BIN/
 
 # Mac crap
 .DS_Store
+test/**/workspace/
 
 #############
 ## NaviEaver fork: sibling build repos + logs kept inside the repo root
