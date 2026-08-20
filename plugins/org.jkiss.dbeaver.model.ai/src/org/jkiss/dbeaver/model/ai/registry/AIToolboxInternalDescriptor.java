@@ -20,6 +20,7 @@ import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.model.ai.*;
+import org.jkiss.dbeaver.utils.GeneralUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -41,13 +42,17 @@ public class AIToolboxInternalDescriptor implements AIToolboxDescriptor {
     @Override
     @NotNull
     public String getDisplayName() {
-        return "DBeaver";
+        // NaviEaver: this is user-facing - WebViewMessageList uses it as the agent name in the tool
+        // confirmation and "was allowed" lines in the chat, so a hard-coded "DBeaver" showed the wrong
+        // product to the user. getProductName() resolves through the application descriptor, which is
+        // %productName = NaviEaver in this fork.
+        return GeneralUtils.getProductName();
     }
 
     @Nullable
     @Override
     public String getDescription() {
-        return "DBeaver internal AI toolbox";
+        return GeneralUtils.getProductName() + " internal AI toolbox";
     }
 
     @NotNull
