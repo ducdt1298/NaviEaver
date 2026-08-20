@@ -37,6 +37,8 @@ public class AIUIMessages extends NLS {
     public static String gpt_preference_page_chat_group;
     public static String gpt_preference_page_chat_use_stream_mode_label;
     public static String gpt_preference_page_chat_use_stream_mode_tip;
+    public static String gpt_preference_page_chat_trust_local_label;
+    public static String gpt_preference_page_chat_trust_local_tip;
     public static String gpt_preference_page_chat_execute_in_new_console_label;
     public static String gpt_preference_page_chat_execute_in_new_console_tip;
     public static String gpt_preference_page_advanced_appearance_group;

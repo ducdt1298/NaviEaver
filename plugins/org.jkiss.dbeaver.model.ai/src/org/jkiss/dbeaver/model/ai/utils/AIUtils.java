@@ -281,17 +281,18 @@ public final class AIUtils {
         if (settings.getScope() != null || !container.isConnected()) {
             return;
         }
-        if (executionContext == null || executionContext.getContextDefaults() == null) {
-            // default scope
-            settings.setScope(AIDatabaseScope.CURRENT_DATABASE);
-            return;
-        }
-        DBCExecutionContextDefaults<?, ?> contextDefaults = executionContext.getContextDefaults();
-        if (contextDefaults.getDefaultCatalog() != null || contextDefaults.supportsCatalogChange()) {
-            settings.setScope(AIDatabaseScope.CURRENT_DATABASE);
-        } else {
-            settings.setScope(AIDatabaseScope.CURRENT_DATASOURCE);
-        }
+        // NaviEaver: default to the whole connection instead of CURRENT_DATABASE.
+        //
+        // isCatalogInScope() compares the catalog by IDENTITY against contextDefaults.getDefaultCatalog(),
+        // so CURRENT_DATABASE denied every question about any other database on the same connection -
+        // listTableNames answered "Access restricted" while getTableDetails happened to work, because
+        // that one reads the navigator model rather than the SQL connection. On a server hosting
+        // several databases behind one connection that made the assistant unusable for most questions.
+        //
+        // This only applies the first time a connection is used: the branch above returns early when a
+        // scope is already stored (data-sources.json -> extensions."ai.assistant".scope), so nobody's
+        // existing choice is widened behind their back.
+        settings.setScope(AIDatabaseScope.CURRENT_DATASOURCE);
     }
 
     public static boolean isExcludableObject(

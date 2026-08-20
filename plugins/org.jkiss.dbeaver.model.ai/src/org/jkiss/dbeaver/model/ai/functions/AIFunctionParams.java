@@ -20,6 +20,9 @@ public final class AIFunctionParams {
     public static final String CATALOG_PARAM = "catalogName";
     public static final String SCHEMAS_PARAM = "schemaNames";
     public static final String TABLE_NAMES_PARAM = "tableNames";
+    public static final String QUERY_PARAM = "query";
+    public static final String DATABASE_PARAM = "database";
+    public static final String MAX_ROWS_PARAM = "maxRows";
 
     public static final String DDL_CONSTRAINTS_PARAM = "ddlConstraints";
     public static final String DDL_INDEXES_PARAM = "ddlIndexes";

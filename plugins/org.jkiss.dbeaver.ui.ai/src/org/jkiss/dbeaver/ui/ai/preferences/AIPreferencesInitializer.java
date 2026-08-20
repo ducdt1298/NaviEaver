@@ -36,6 +36,11 @@ public class AIPreferencesInitializer extends AbstractPreferenceInitializer {
         PrefUtils.setDefaultPreferenceValue(store, AIConstants.AI_INCLUDE_SOURCE_TEXT_IN_QUERY_COMMENT, false);
         PrefUtils.setDefaultPreferenceValue(store, AIConstants.AI_CHAT_EXECUTE_IN_NEW_CONSOLE, true);
 
+        // NaviEaver: off on purpose. Turning it on stops the chat asking before a tool reads real
+        // rows, so it has to be the user opting in rather than a default they inherit from a build.
+        PrefUtils.setDefaultPreferenceValue(store, AIConstants.AI_TRUST_LOCAL_CONNECTIONS, false);
+        PrefUtils.setDefaultPreferenceValue(store, AIConstants.AI_DATA_MAX_ROWS, 50);
+
         // OpenAI default
         PrefUtils.setDefaultPreferenceValue(store, OpenAIConstants.AI_TEMPERATURE, 0.0f);
         PrefUtils.setDefaultPreferenceValue(store, OpenAIConstants.AI_LOG_QUERY, false);
