@@ -73,17 +73,29 @@ public class ListDatabaseNamesFunction implements AIFunction, AIFunctionVerifier
         DBSObject currentCatalog = defaults == null ? null : defaults.getDefaultCatalog();
 
         List<String> names = new ArrayList<>();
+        int outOfScope = 0;
         for (DBSObject child : CommonUtils.safeCollection(rootContainer.getChildren(monitor))) {
             if (!(child instanceof DBSCatalog catalog)) {
                 continue;
             }
             if (!AIUtils.isCatalogInScope(aiDatabaseContext, executionContext, catalog)) {
+                // Counted rather than skipped silently: "hidden by the scope" and "not supported by the
+                // server" are different answers, and reporting the second for the first sent the model off
+                // explaining a limitation that did not exist.
+                outOfScope++;
                 continue;
             }
             names.add(catalog == currentCatalog ? catalog.getName() + " (current)" : catalog.getName());
         }
 
         if (names.isEmpty()) {
+            if (outOfScope > 0) {
+                return new AIFunctionResult(
+                    AIFunctionType.INFORMATION,
+                    "This connection has " + outOfScope + " database(s), but the current metadata scope ("
+                        + aiDatabaseContext.getScope()
+                        + ") hides all of them. Tell the user to widen the scope in the chat's scope selector.");
+            }
             return new AIFunctionResult(
                 AIFunctionType.INFORMATION,
                 "This connection does not expose separate databases.");

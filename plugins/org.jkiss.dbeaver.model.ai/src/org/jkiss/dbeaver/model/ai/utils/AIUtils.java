@@ -338,6 +338,28 @@ public final class AIUtils {
         return Optional.empty();
     }
 
+    /**
+     * NaviEaver: true when the custom scope names the connection itself.
+     * <p>
+     * AIDatabaseContext derives customCatalogs/customSchemas by walking every custom entity up through
+     * DBStructUtils.getObjectCatalog/getObjectSchema. For a datasource that walk yields null, so both sets
+     * come out empty, and the CUSTOM branches below then reject every catalog and every schema - scoping the
+     * assistant to a whole connection made it blind to all of it. "Describe with AI" on a connection node
+     * produced exactly that state.
+     */
+    private static boolean isWholeDataSourceInCustomScope(@NotNull AIDatabaseContext context) {
+        List<DBSObject> customEntities = context.getCustomEntities();
+        if (customEntities == null) {
+            return false;
+        }
+        for (DBSObject entity : customEntities) {
+            if (entity instanceof DBPDataSource || entity instanceof DBPDataSourceContainer) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isCatalogInScope(
         @NotNull AIDatabaseContext context,
         @NotNull DBCExecutionContext executionContext,
@@ -355,7 +377,7 @@ public final class AIUtils {
                 return true;
             }
             case CUSTOM -> {
-                return context.getCustomCatalogs().contains(catalog);
+                return isWholeDataSourceInCustomScope(context) || context.getCustomCatalogs().contains(catalog);
             }
             default -> {
                 return false;
@@ -393,6 +415,9 @@ public final class AIUtils {
                 return true;
             }
             case CUSTOM -> {
+                if (isWholeDataSourceInCustomScope(context)) {
+                    return true;
+                }
                 List<DBSObject> customEntities = context.getCustomEntities();
                 return context.getCustomSchemas().contains(schema) ||
                     (customEntities != null && customEntities.contains(schema.getParentObject()));
@@ -417,6 +442,9 @@ public final class AIUtils {
             return isSchemaInScope(context, executionContext, schema);
         } else {
             if (context.getScope() == AIDatabaseScope.CUSTOM) {
+                if (isWholeDataSourceInCustomScope(context)) {
+                    return true;
+                }
                 // Check that this object in the custom entity list
                 List<DBSObject> customEntities = context.getCustomEntities();
                 if (customEntities != null) {
