@@ -133,6 +133,53 @@
             <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names. Use short name without preceding catalog name. Required if the database supports schemas (take the default schema from the context if unknown). Leave empty only if the database has no schemas."/>
         </function>
 
+        <!-- NaviEaver: nothing could enumerate databases. listSchemaNames takes a catalogName and the
+             fork SQL tools take a database argument, but the model was never told which databases exist
+             - the system prompt names only the default one. Harmless while the metadata scope was
+             CURRENT_DATABASE; a real hole once it became CURRENT_DATASOURCE. -->
+        <function
+            id="listDatabaseNames"
+            name="List database names"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.ListDatabaseNamesFunction"
+            categoryId="schema.discovery"
+            description="Lists the databases (catalogs) available on the current connection, marking the current one. Call it before using the database argument of other tools, or whenever the user mentions a database you have not seen named."/>
+
+        <!-- NaviEaver: listTableNames only collects DBSEntity children, so it returns tables and views
+             but never routines - they are DBSProcedure. On a schema that keeps logic in functions, half
+             the database was invisible to the assistant. -->
+        <function
+            id="listRoutineNames"
+            name="List routine names"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.ListRoutineNamesFunction"
+            categoryId="schema.discovery"
+            description="Lists stored procedures and functions, grouped by kind. Use it when the user asks about logic held in the database rather than about tables - listTableNames does not return routines.">
+            <parameter name="catalogName" required="false" type="string" description="Catalog or database name. Leave empty if catalog is not known."/>
+            <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names, short names without a catalog prefix. Required if the database supports schemas. Leave empty only if the database has no schemas."/>
+        </function>
+
+        <function
+            id="getRoutineDetails"
+            name="Get routine details"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.GetRoutineDetailsFunction"
+            categoryId="schema.discovery"
+            description="Returns the source of stored procedures or functions, so their behaviour can be explained or reviewed. Pass every routine you need in one call. Overloaded routines return one entry per overload. Call listRoutineNames first if the exact names are not known.">
+            <parameter name="routineNames" required="true" type="string" description="Comma-separated routine names. Qualified names are accepted; only the final part is matched, with the schema taken from schemaNames."/>
+            <parameter name="catalogName" required="false" type="string" description="Catalog or database name. Leave empty if catalog is not known."/>
+            <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names to search. Leave empty only if the database has no schemas."/>
+        </function>
+
         <function
             id="getTableDetails"
             name="Get table details"
