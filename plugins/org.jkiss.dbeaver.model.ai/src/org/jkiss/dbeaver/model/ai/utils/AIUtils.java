@@ -281,17 +281,18 @@ public final class AIUtils {
         if (settings.getScope() != null || !container.isConnected()) {
             return;
         }
-        if (executionContext == null || executionContext.getContextDefaults() == null) {
-            // default scope
-            settings.setScope(AIDatabaseScope.CURRENT_DATABASE);
-            return;
-        }
-        DBCExecutionContextDefaults<?, ?> contextDefaults = executionContext.getContextDefaults();
-        if (contextDefaults.getDefaultCatalog() != null || contextDefaults.supportsCatalogChange()) {
-            settings.setScope(AIDatabaseScope.CURRENT_DATABASE);
-        } else {
-            settings.setScope(AIDatabaseScope.CURRENT_DATASOURCE);
-        }
+        // NaviEaver: default to the whole connection instead of CURRENT_DATABASE.
+        //
+        // isCatalogInScope() compares the catalog by IDENTITY against contextDefaults.getDefaultCatalog(),
+        // so CURRENT_DATABASE denied every question about any other database on the same connection -
+        // listTableNames answered "Access restricted" while getTableDetails happened to work, because
+        // that one reads the navigator model rather than the SQL connection. On a server hosting
+        // several databases behind one connection that made the assistant unusable for most questions.
+        //
+        // This only applies the first time a connection is used: the branch above returns early when a
+        // scope is already stored (data-sources.json -> extensions."ai.assistant".scope), so nobody's
+        // existing choice is widened behind their back.
+        settings.setScope(AIDatabaseScope.CURRENT_DATASOURCE);
     }
 
     public static boolean isExcludableObject(
@@ -337,6 +338,28 @@ public final class AIUtils {
         return Optional.empty();
     }
 
+    /**
+     * NaviEaver: true when the custom scope names the connection itself.
+     * <p>
+     * AIDatabaseContext derives customCatalogs/customSchemas by walking every custom entity up through
+     * DBStructUtils.getObjectCatalog/getObjectSchema. For a datasource that walk yields null, so both sets
+     * come out empty, and the CUSTOM branches below then reject every catalog and every schema - scoping the
+     * assistant to a whole connection made it blind to all of it. "Describe with AI" on a connection node
+     * produced exactly that state.
+     */
+    private static boolean isWholeDataSourceInCustomScope(@NotNull AIDatabaseContext context) {
+        List<DBSObject> customEntities = context.getCustomEntities();
+        if (customEntities == null) {
+            return false;
+        }
+        for (DBSObject entity : customEntities) {
+            if (entity instanceof DBPDataSource || entity instanceof DBPDataSourceContainer) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isCatalogInScope(
         @NotNull AIDatabaseContext context,
         @NotNull DBCExecutionContext executionContext,
@@ -354,7 +377,7 @@ public final class AIUtils {
                 return true;
             }
             case CUSTOM -> {
-                return context.getCustomCatalogs().contains(catalog);
+                return isWholeDataSourceInCustomScope(context) || context.getCustomCatalogs().contains(catalog);
             }
             default -> {
                 return false;
@@ -392,6 +415,9 @@ public final class AIUtils {
                 return true;
             }
             case CUSTOM -> {
+                if (isWholeDataSourceInCustomScope(context)) {
+                    return true;
+                }
                 List<DBSObject> customEntities = context.getCustomEntities();
                 return context.getCustomSchemas().contains(schema) ||
                     (customEntities != null && customEntities.contains(schema.getParentObject()));
@@ -416,6 +442,9 @@ public final class AIUtils {
             return isSchemaInScope(context, executionContext, schema);
         } else {
             if (context.getScope() == AIDatabaseScope.CUSTOM) {
+                if (isWholeDataSourceInCustomScope(context)) {
+                    return true;
+                }
                 // Check that this object in the custom entity list
                 List<DBSObject> customEntities = context.getCustomEntities();
                 if (customEntities != null) {

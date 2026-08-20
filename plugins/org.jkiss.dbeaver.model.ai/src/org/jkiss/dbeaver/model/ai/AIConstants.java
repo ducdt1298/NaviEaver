@@ -61,6 +61,14 @@ public class AIConstants {
     public static final String AI_TOOL_GET_TABLE_DETAILS = AIFunctionDescriptor.getFullFunctionId(AI_TOOLBOX_INTERNAL, "getTableDetails");
     public static final String AI_PROMPT_FEATURE_FULL_DDL = "fullDDL";
     public static final String AI_USE_STREAM_MODE = "ai.streamMode";
+
+    // NaviEaver: the data-reading tool (runReadQuery) sends real table rows to the model, so it is
+    // declared defaultAllowMode="ASK" and every call is confirmed in the chat. This preference is the
+    // single escape hatch: when the connection is on this machine, stop asking. Default is OFF - no
+    // build should start shipping rows anywhere without the user turning it on first.
+    public static final String AI_TRUST_LOCAL_CONNECTIONS = "ai.trustLocalConnections";
+    /** Row ceiling for runReadQuery when the model does not ask for a specific number. */
+    public static final String AI_DATA_MAX_ROWS = "ai.data.maxRows";
     // AI Chat
     public static final String AI_CHAT_EXECUTE_IN_NEW_CONSOLE = "ai.chat.executeInNewConsole";
     public static final String AI_CHAT_SHOW_MESSAGE_TIME = "ai.chat.show.message.time";

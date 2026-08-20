@@ -31,6 +31,7 @@ import org.jkiss.dbeaver.ui.ai.internal.AIUIMessages;
 
 public class AIChatConfigurator implements IObjectPropertyConfigurator<AISchemaGenerator, AISettings> {
     private Button useStreamModeCheck;
+    private Button trustLocalConnectionsCheck;
     private Button executeInNewConsoleCheck;
     private Button includeSourceTextInCommentCheck;
 
@@ -80,6 +81,12 @@ public class AIChatConfigurator implements IObjectPropertyConfigurator<AISchemaG
             AIUIMessages.gpt_preference_page_chat_execute_in_new_console_tip,
             false,
             2);
+        trustLocalConnectionsCheck = UIUtils.createCheckbox(
+            chatGroup,
+            AIUIMessages.gpt_preference_page_chat_trust_local_label,
+            AIUIMessages.gpt_preference_page_chat_trust_local_tip,
+            false,
+            2);
     }
 
     protected void createCompletionGroupSettings(@NotNull Composite completionGroup) {
@@ -96,6 +103,7 @@ public class AIChatConfigurator implements IObjectPropertyConfigurator<AISchemaG
         DBPPreferenceStore store = DBWorkbench.getPlatform().getPreferenceStore();
         useStreamModeCheck.setSelection(store.getBoolean(AIConstants.AI_USE_STREAM_MODE));
         executeInNewConsoleCheck.setSelection(store.getBoolean(AIConstants.AI_CHAT_EXECUTE_IN_NEW_CONSOLE));
+        trustLocalConnectionsCheck.setSelection(store.getBoolean(AIConstants.AI_TRUST_LOCAL_CONNECTIONS));
         includeSourceTextInCommentCheck.setSelection(store.getBoolean(AIConstants.AI_INCLUDE_SOURCE_TEXT_IN_QUERY_COMMENT));
     }
 
@@ -104,6 +112,7 @@ public class AIChatConfigurator implements IObjectPropertyConfigurator<AISchemaG
         DBPPreferenceStore store = DBWorkbench.getPlatform().getPreferenceStore();
         store.setValue(AIConstants.AI_USE_STREAM_MODE, useStreamModeCheck.getSelection());
         store.setValue(AIConstants.AI_CHAT_EXECUTE_IN_NEW_CONSOLE, executeInNewConsoleCheck.getSelection());
+        store.setValue(AIConstants.AI_TRUST_LOCAL_CONNECTIONS, trustLocalConnectionsCheck.getSelection());
         store.setValue(AIConstants.AI_INCLUDE_SOURCE_TEXT_IN_QUERY_COMMENT, includeSourceTextInCommentCheck.getSelection());
     }
 
@@ -112,6 +121,7 @@ public class AIChatConfigurator implements IObjectPropertyConfigurator<AISchemaG
         DBPPreferenceStore store = DBWorkbench.getPlatform().getPreferenceStore();
         store.setToDefault(AIConstants.AI_USE_STREAM_MODE);
         store.setToDefault(AIConstants.AI_CHAT_EXECUTE_IN_NEW_CONSOLE);
+        store.setToDefault(AIConstants.AI_TRUST_LOCAL_CONNECTIONS);
         store.setToDefault(AIConstants.AI_INCLUDE_SOURCE_TEXT_IN_QUERY_COMMENT);
     }
 

@@ -88,6 +88,16 @@ public class WebViewMessageList extends Composite implements AISettingsEventList
                 if (message.message().getConfirmation() instanceof AIFunctionCallConfirmation fcc) {
                     AIToolboxManager toolboxManager = chat.getChatSession().getAssistant().getToolboxManager();
                     List<AIFunctionCall> callsToConfirm = functionAllowMenu.getFunctionCallsToConfirm(fcc);
+                    if (!callsToConfirm.isEmpty()
+                        && AIDataAccessPolicy.isTrustedLocalConnection(chat.getDataSourceContainer())
+                    ) {
+                        // NaviEaver: the user has said this connection is on their own machine, so stop
+                        // asking. Clearing the list rather than adding a branch is deliberate - the code
+                        // just below already treats an empty list as "approve everything", so the calls
+                        // flow through the existing auto-approve path with no second code path to keep
+                        // in step.
+                        callsToConfirm = List.of();
+                    }
                     List<AIFunctionCall> autoApprovedCalls = functionAllowMenu.getAutoApprovedFunctionCalls(fcc, callsToConfirm);
                     if (!autoApprovedCalls.isEmpty() && (hasExternalFunctionCalls(autoApprovedCalls, chat)
                         || new AIFunctionCallConfirmation(autoApprovedCalls).hasInformationFunctions(toolboxManager))) {

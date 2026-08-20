@@ -133,6 +133,53 @@
             <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names. Use short name without preceding catalog name. Required if the database supports schemas (take the default schema from the context if unknown). Leave empty only if the database has no schemas."/>
         </function>
 
+        <!-- NaviEaver: nothing could enumerate databases. listSchemaNames takes a catalogName and the
+             fork SQL tools take a database argument, but the model was never told which databases exist
+             - the system prompt names only the default one. Harmless while the metadata scope was
+             CURRENT_DATABASE; a real hole once it became CURRENT_DATASOURCE. -->
+        <function
+            id="listDatabaseNames"
+            name="List database names"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.ListDatabaseNamesFunction"
+            categoryId="schema.discovery"
+            description="Lists the databases (catalogs) available on the current connection, marking the current one. Call it before using the database argument of other tools, or whenever the user mentions a database you have not seen named."/>
+
+        <!-- NaviEaver: listTableNames only collects DBSEntity children, so it returns tables and views
+             but never routines - they are DBSProcedure. On a schema that keeps logic in functions, half
+             the database was invisible to the assistant. -->
+        <function
+            id="listRoutineNames"
+            name="List routine names"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.ListRoutineNamesFunction"
+            categoryId="schema.discovery"
+            description="Lists stored procedures and functions, grouped by kind. Use it when the user asks about logic held in the database rather than about tables - listTableNames does not return routines.">
+            <parameter name="catalogName" required="false" type="string" description="Catalog or database name. Leave empty if catalog is not known."/>
+            <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names, short names without a catalog prefix. Required if the database supports schemas. Leave empty only if the database has no schemas."/>
+        </function>
+
+        <function
+            id="getRoutineDetails"
+            name="Get routine details"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.GetRoutineDetailsFunction"
+            categoryId="schema.discovery"
+            description="Returns the source of stored procedures or functions, so their behaviour can be explained or reviewed. Pass every routine you need in one call. Overloaded routines return one entry per overload. Call listRoutineNames first if the exact names are not known.">
+            <parameter name="routineNames" required="true" type="string" description="Comma-separated routine names. Qualified names are accepted; only the final part is matched, with the schema taken from schemaNames."/>
+            <parameter name="catalogName" required="false" type="string" description="Catalog or database name. Leave empty if catalog is not known."/>
+            <parameter name="schemaNames" required="false" type="string" description="Comma-separated schema names to search. Leave empty only if the database has no schemas."/>
+        </function>
+
         <function
             id="getTableDetails"
             name="Get table details"
@@ -148,6 +195,51 @@
             <parameter name="ddlIndexes" required="false" type="boolean" description="Adds indexes and other storage information in the DDL. Default: false."/>
             <parameter name="ddlComments" required="false" type="boolean" description="Adds table and column comments in the DDL. Default: false."/>
             <parameter name="ddlReferences" required="false" type="boolean" description="Adds foreign keys from other referencing tables in the DDL. Default: false."/>
+        </function>
+
+        <!-- NaviEaver: the assistant could read the whole schema but never see what the server does
+             with a statement, so it had no way to answer a performance question. Read-only by
+             construction - the implementation passes an empty planner configuration, which keeps
+             Postgres on plain EXPLAIN rather than EXPLAIN ANALYZE, and rejects anything that is not
+             a SELECT / WITH / VALUES / TABLE. -->
+        <category
+            id="query.analysis"
+            name="Query analysis"
+            description="Functions that analyse how the server will run a statement"/>
+
+        <function
+            id="explainQueryPlan"
+            name="Explain query plan"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="ALL"
+            system="true"
+            class="org.jkiss.dbeaver.model.ai.functions.ExplainQueryPlanFunction"
+            categoryId="query.analysis"
+            description="Returns the server execution plan for a read-only SQL statement, as an indented tree with each node's cost and row estimates. Use it to explain why a query is slow, to compare two ways of writing the same query, or to check whether an index is used. Only SELECT, WITH, VALUES and TABLE statements are accepted, and the statement is not executed.">
+            <parameter name="query" required="true" type="string" description="The SQL statement to explain. Must be read-only (SELECT, WITH, VALUES or TABLE). Pass one statement, without a trailing semicolon."/>
+            <parameter name="database" required="false" type="string" description="Database/catalog to explain the statement in. Required whenever the tables are not in the connection current database, because one connection context reaches only one database. Leave empty to use the current one."/>
+        </function>
+
+        <!-- NaviEaver: the only function here that returns real data, which is why it is the only one
+             declaring defaultAllowMode="ASK" - the chat then asks for approval on every call (see
+             AIFunctionCallConfirmation). AIConstants.AI_TRUST_LOCAL_CONNECTIONS is the one exemption,
+             for a server on this machine. purpose="TOOL" rather than ALL keeps it off the MCP surface,
+             which has no confirmation path in this codebase. -->
+        <function
+            id="runReadQuery"
+            name="Read query results"
+            enabledByDefault="true"
+            type="INFORMATION"
+            purpose="TOOL"
+            system="true"
+            defaultAllowMode="ASK"
+            class="org.jkiss.dbeaver.model.ai.functions.RunReadQueryFunction"
+            categoryId="query.analysis"
+            description="Runs a read-only SQL statement and returns the rows as a markdown table. Use it when the user asks to see, sample, count or compare actual data rather than structure. Only SELECT, WITH, VALUES and TABLE statements are accepted. The row count is capped, and the reply says so when the result was truncated - never present a truncated preview as the complete table. Select the columns the question is about instead of *: the chat panel is narrow, and a twenty-column table is hard to read there.">
+            <parameter name="query" required="true" type="string" description="The read-only SQL statement to run. One statement, no trailing semicolon. Add your own ORDER BY when the order matters."/>
+            <parameter name="maxRows" required="false" type="integer" description="Maximum rows to return. Defaults to the configured preview limit; values above the internal cap are clamped."/>
+            <parameter name="database" required="false" type="string" description="Database/catalog to run the statement in. Required whenever the tables are not in the connection current database. Leave empty to use the current one."/>
         </function>
 
     </extension>

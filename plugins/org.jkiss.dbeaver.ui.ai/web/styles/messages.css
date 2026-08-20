@@ -215,9 +215,19 @@
 /* ========================================
    TABLES (MARKDOWN)
    ======================================== */
+/* NaviEaver: a result table can be twenty columns wide while this panel is a few hundred pixels
+   across. Without a scroll container the table still tries to fit, every column collapses to about
+   one character, and the headers render as vertical stacks of letters - unreadable. display:block +
+   width:max-content is the same trick GitHub uses on markdown tables: the table keeps its natural
+   column widths and the overflow scrolls. nowrap on the cells is the other half - it is what stops
+   the per-character wrapping. */
 .message table:not(.code-table) {
     border-collapse: collapse;
     margin: 10px 0;
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
 }
 
 .message table:not(.code-table) th,
@@ -225,6 +235,7 @@
     border: 1px solid #ccc;
     padding: 8px 12px;
     text-align: left;
+    white-space: nowrap;
 }
 
 .message table:not(.code-table) th {

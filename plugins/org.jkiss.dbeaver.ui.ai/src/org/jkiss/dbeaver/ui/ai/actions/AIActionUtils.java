@@ -20,6 +20,7 @@ import org.jkiss.code.NotNull;
 import org.jkiss.code.Nullable;
 import org.jkiss.dbeaver.DBException;
 import org.jkiss.dbeaver.Log;
+import org.jkiss.dbeaver.model.DBPDataSource;
 import org.jkiss.dbeaver.model.DBPDataSourceContainer;
 import org.jkiss.dbeaver.model.DBUtils;
 import org.jkiss.dbeaver.model.ai.AIContextSettings;
@@ -147,6 +148,12 @@ public final class AIActionUtils {
         if (CommonUtils.isEmpty(objectId)) {
             return;
         }
+        // A datasource-level object is not a container the CUSTOM scope can express: AIDatabaseContext
+        // resolves custom entities into catalog and schema sets, and a datasource belongs to neither, so
+        // pinning CUSTOM here would leave both sets empty and every metadata tool would then refuse the
+        // whole connection. CURRENT_DATASOURCE says the same thing in the vocabulary the scope checks use.
+        boolean wholeDataSource = scopeObject instanceof DBPDataSource
+            || scopeObject instanceof DBPDataSourceContainer;
         AIContextSettings settings = chat.getActiveConversation() == null
             ? null
             : chat.getActiveConversation().getCustomSettings();
@@ -158,8 +165,13 @@ public final class AIActionUtils {
             // instead, and there is nothing here to scope.
             return;
         }
-        settings.setScope(AIDatabaseScope.CUSTOM);
-        settings.setCustomObjectIds(new String[]{objectId});
+        if (wholeDataSource) {
+            settings.setScope(AIDatabaseScope.CURRENT_DATASOURCE);
+            settings.setCustomObjectIds(new String[0]);
+        } else {
+            settings.setScope(AIDatabaseScope.CUSTOM);
+            settings.setCustomObjectIds(new String[]{objectId});
+        }
         AIChatUtils.saveContextSettings(chat.getActiveConversation(), settings);
     }
 
