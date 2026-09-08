@@ -1,0 +1,371 @@
+name: Build & Release (Windows x86_64)
+
+# Push to main       -> build + verify + upload a workflow artifact (no release).
+# Push a tag v*      -> same build, plus a GitHub Release with the zip attached.
+#
+# This workflow deliberately does NOT call tools/build.cmd: that script clones
+# dbeaver-common at floating `devel` HEAD, which breaks the build on parent-POM
+# version mismatch / API drift. The pin below is what actually builds.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winrel-${{ github.ref }}
+  # A superseded main push is cancelled; a tag build is never cancelled.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
+env:
+  # Must be the full 40-char SHA - actions/checkout cannot fetch a short SHA.
+  DBEAVER_COMMON_SHA: 4df72e1d617a2b40acb92a9e4f947c7c1bb9c172
+  PRODUCT_REL: product/community/target/products/org.jkiss.dbeaver.core.product/win32/win32/x86_64/navieaver
+  MAVEN_OPTS: -Xmx4096m -Dfile.encoding=UTF-8
+
+jobs:
+  build:
+    name: Build Windows x86_64
+    # Keeps a fork from burning 2x-billed Windows minutes. Update this if the
+    # repo is ever renamed, or every run will be skipped silently.
+    if: github.repository == 'ducdt1298/NaviEaver'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      navi: ${{ steps.ver.outputs.navi }}
+      dbeaver: ${{ steps.ver.outputs.dbeaver }}
+      asset: ${{ steps.ver.outputs.asset }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+
+    steps:
+      # Main repo first: a default-path checkout cleans the workspace root and
+      # would delete dbeaver-common if it ran second.
+      - name: Checkout NaviEaver
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # dbeaver-common is .gitignore'd and not a submodule, so checkout never
+      # brings it in. It also carries the mvnw wrapper the build runs through.
+      - name: Checkout dbeaver-common @ pin
+        uses: actions/checkout@v4
+        with:
+          repository: dbeaver/dbeaver-common
+          ref: ${{ env.DBEAVER_COMMON_SHA }}
+          path: dbeaver-common
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Show dbeaver-common pin
+        run: git -C dbeaver-common --no-pager log -1 --date=short --format='dbeaver-common @ %H (%ad) %s'
+
+      # Runs BEFORE setup-java so a bad tag fails in ~10s instead of after a
+      # 40-minute build billed at 2x for Windows.
+      - name: Resolve + validate versions
+        id: ver
+        run: |
+          $about = Get-Content -LiteralPath 'plugins/org.jkiss.dbeaver.ui.app.standalone/about.properties' -Raw
+          $m = [regex]::Match($about, 'NaviEaver version:\s*(\d+\.\d+\.\d+)')
+          if (-not $m.Success) { throw 'Cannot parse "NaviEaver version:" from about.properties' }
+          $navi = $m.Groups[1].Value
+
+          # DBeaver version comes from the product file, NOT from ${dbeaver-version}
+          # (which is 26.2.0 in dbeaver-common and contradicts the About box).
+          $d = [regex]::Match((Get-Content -LiteralPath 'product/community/DBeaver.product' -Raw),
+                              'version="(\d+\.\d+\.\d+)\.qualifier"')
+          if (-not $d.Success) { throw 'Cannot parse product version from DBeaver.product' }
+          $dbv = $d.Groups[1].Value
+
+          $isTag = $env:GITHUB_REF.StartsWith('refs/tags/')
+
+          # The NaviEaver version is hard-coded in four places and AboutBoxDialog
+          # has drifted to a stale value before. Warn on main, hard-fail on a tag.
+          $base = 'plugins/org.jkiss.dbeaver.ui.app.standalone/src/org/jkiss/dbeaver/ui/app/standalone'
+          $sites = [ordered]@{
+            "$base/ApplicationWorkbenchWindowAdvisor.java" = "NaviEaver $navi (Powered by DBeaver)"
+            "$base/DBeaverSplashHandler.java"              = "Version $navi"
+            "$base/about/AboutBoxDialog.java"              = "`"$navi`""
+          }
+          $drift = foreach ($f in $sites.Keys) {
+            if (-not (Select-String -LiteralPath $f -SimpleMatch -Pattern $sites[$f] -Quiet)) {
+              "$f is missing '$($sites[$f])'"
+            }
+          }
+          if ($drift) {
+            $msg = "Version drift vs about.properties ($navi): " + ($drift -join ' | ')
+            if ($isTag) { throw $msg } else { Write-Host "::warning::$msg" }
+          }
+
+          $pre = 'false'
+          if ($isTag) {
+            $t = [regex]::Match($env:GITHUB_REF_NAME, '^v(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.\-]+))?$')
+            if (-not $t.Success) {
+              throw "Tag '$($env:GITHUB_REF_NAME)' is not vMAJOR.MINOR.PATCH[-suffix]"
+            }
+            if ($t.Groups[1].Value -ne $navi) {
+              throw "Tag declares $($t.Groups[1].Value) but about.properties says $navi. Bump all four version sites, delete the tag, re-tag."
+            }
+            if ($t.Groups[2].Success) { $pre = 'true' }
+            $asset = "navieaver-$navi-dbeaver-$dbv-win-x86_64.zip"
+          } else {
+            $asset = "navieaver-$navi-dbeaver-$dbv-win-x86_64-build$($env:GITHUB_RUN_NUMBER)-g$($env:GITHUB_SHA.Substring(0,7)).zip"
+          }
+
+          # UTF-8 without BOM explicitly: Add-Content -Encoding utf8 emits a BOM
+          # under Windows PowerShell 5.1, which the runner's output parser would
+          # fold into the first key name.
+          $outText = (("navi=$navi", "dbeaver=$dbv", "asset=$asset", "prerelease=$pre") -join "`n") + "`n"
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, $outText, (New-Object Text.UTF8Encoding $false))
+          Write-Host "NaviEaver $navi / DBeaver $dbv -> $asset (prerelease=$pre)"
+
+      # A JDK, not a JRE: Tycho invokes javac. It also becomes the bundled runtime.
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: x64
+          # Deliberately no `cache: maven` - explicit restore/save below.
+
+      - name: Restore Maven + Tycho p2 cache
+        id: m2cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: m2-win-tycho5.0.3-ecl2026-06-common-${{ env.DBEAVER_COMMON_SHA }}-v1
+          restore-keys: |
+            m2-win-tycho5.0.3-ecl2026-06-common-
+            m2-win-tycho5.0.3-
+
+      - name: Runner prep (best effort)
+        continue-on-error: true
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.m2" -ErrorAction Stop
+            Write-Host 'Defender exclusions added.'
+          } catch {
+            Write-Host "::notice::No Defender exclusion: $($_.Exception.Message)"
+          }
+          git config --global core.longpaths true
+          Get-PSDrive -PSProvider FileSystem |
+            Where-Object { $_.Name -in @('C', 'D') } |
+            Select-Object Name, @{n = 'FreeGB'; e = { [math]::Round($_.Free / 1GB, 1) } } |
+            Format-Table | Out-String | Write-Host
+
+      # The verified local invocation. No `appstore` profile (absent in this
+      # branch) and -DskipTests only - never -Dheadless-platform, which also
+      # gates plugins/pom.xml and features/pom.xml and would strip the whole UI.
+      - name: Build (Maven Tycho)
+        timeout-minutes: 70
+        run: |
+          & .\dbeaver-common\mvnw.cmd -B -ntp -e `
+            -Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce `
+            -DskipTests -T 1C -f product\aggregate clean package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Right after the build, so a later step failure doesn't throw the cache away.
+      - name: Save Maven + Tycho p2 cache
+        if: steps.m2cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: ${{ steps.m2cache.outputs.cache-primary-key }}
+
+      # Tycho bundles no runtime, and there is no installed DBeaver on CI to copy
+      # from. Without jre/bin/javaw.exe the launcher shows "A Java Runtime
+      # Environment (JRE) or Java Development Kit (JDK) must be available" and exits.
+      - name: Bundle runtime into product
+        run: |
+          $dst = Join-Path $env:GITHUB_WORKSPACE "$env:PRODUCT_REL/jre"
+          if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
+          Write-Host "Copying $env:JAVA_HOME -> $dst"
+          Copy-Item -LiteralPath $env:JAVA_HOME -Destination $dst -Recurse -Force
+          # --version (not -version) so output goes to stdout: a native
+          # command writing to stderr can become a terminating error
+          # depending on PowerShell edition and $ErrorActionPreference.
+          & "$dst\bin\java.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled runtime at $dst is not executable" }
+
+      # Tycho ignores <launcher><win><ico>, so the exe ships with the Eclipse leaf
+      # icon unless patched. Windows PowerShell 5.1 is the interpreter this script
+      # was verified under; Defender can briefly lock the fresh exe, hence the retry.
+      - name: Patch launcher icon
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "$env:PRODUCT_REL/navieaver.exe"
+          $ico = Join-Path $env:GITHUB_WORKSPACE 'product/community/icons/navieaver.ico'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools/patch-exe-icon.ps1'
+          for ($i = 1; $i -le 3; $i++) {
+            try {
+              & $script -ExePath $exe -IcoPath $ico
+              break
+            } catch {
+              if ($i -eq 3) { throw }
+              Write-Host "::warning::Icon patch attempt $i failed: $($_.Exception.Message) - retrying in 5s"
+              Start-Sleep -Seconds 5
+            }
+          }
+
+      - name: Verify product tree
+        run: |
+          $p = Join-Path $env:GITHUB_WORKSPACE $env:PRODUCT_REL
+          if (-not (Test-Path -LiteralPath $p -PathType Container)) { throw "Product dir missing: $p" }
+
+          $required = @(
+            'navieaver.exe', 'navieaverc.exe', 'navieaver.ini', '.eclipseproduct', 'artifacts.xml',
+            'configuration/config.ini',
+            'configuration/org.eclipse.equinox.simpleconfigurator/bundles.info',
+            'jre/bin/javaw.exe', 'jre/bin/java.exe',
+            'p2/org.eclipse.equinox.p2.engine/profileRegistry/DefaultProfile.profile'
+          )
+          $missing = $required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $p $_)) }
+          if ($missing) { throw "Product tree incomplete - missing:`n  $($missing -join "`n  ")" }
+
+          $jars = @(Get-ChildItem -LiteralPath (Join-Path $p 'plugins') -Filter *.jar -File).Count
+          $feats = @(Get-ChildItem -LiteralPath (Join-Path $p 'features') -Directory).Count
+          if ($jars -lt 300) { throw "Only $jars plugin jars (expected >= 300, local build has 332)" }
+          if ($feats -lt 10) { throw "Only $feats features (expected >= 10, local build has 15)" }
+
+          # Prove the icon patch landed: the first ICO image's bytes must now be
+          # present in the PE resource section. Guards against a silent no-op.
+          # Compared as hex, not via a text encoding - [Text.Encoding]::Latin1
+          # does not exist on .NET Framework, so a string round-trip would break
+          # if this step ever ran under Windows PowerShell 5.1.
+          $ico = [IO.File]::ReadAllBytes((Join-Path $env:GITHUB_WORKSPACE 'product/community/icons/navieaver.ico'))
+          $off = [BitConverter]::ToUInt32($ico, 18)   # ICONDIRENTRY[0].dwImageOffset
+          $len = [Math]::Min(256, [BitConverter]::ToUInt32($ico, 14))
+          $needle = [BitConverter]::ToString($ico[$off..($off + $len - 1)]).Replace('-', '')
+          $hay = [BitConverter]::ToString([IO.File]::ReadAllBytes((Join-Path $p 'navieaver.exe'))).Replace('-', '')
+          if (-not $hay.Contains($needle)) {
+            $m = 'navieaver.ico bytes not found in navieaver.exe - icon patch did not take'
+            if ($env:GITHUB_REF.StartsWith('refs/tags/')) { throw $m } else { Write-Host "::warning::$m" }
+          }
+
+          $mb = [math]::Round((Get-ChildItem -LiteralPath $p -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          Write-Host "OK: $jars jars, $feats features, ${mb} MB"
+
+      # product/community/pom.xml binds only materialize-products - there is no
+      # archive-products execution, so the build produces no zip. Make one here.
+      # 7-Zip is preinstalled and multi-threaded; Compress-Archive takes 4-8 min
+      # for 435 MB / 1121 files. Zip from the parent dir so the archive has a
+      # single top-level navieaver/ folder.
+      - name: Zip product
+        run: |
+          $p = Join-Path $env:GITHUB_WORKSPACE $env:PRODUCT_REL
+          $out = Join-Path $env:RUNNER_TEMP '${{ steps.ver.outputs.asset }}'
+          if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
+
+          $sz = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path -LiteralPath $sz)) { $sz = '7z' }
+
+          Push-Location (Split-Path -Parent $p)
+          & $sz a -tzip -mx=5 -mmt=on -bso0 -bsp0 -- $out 'navieaver'
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0) { throw "7z exited $rc" }
+
+          $entries = (& $sz l -ba -- $out | Measure-Object -Line).Lines
+          if ($entries -lt 1000) { throw "Zip has only $entries entries (expected > 1000)" }
+
+          $hash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $out)" | Set-Content -LiteralPath "$out.sha256" -Encoding ascii
+          Write-Host "$(Split-Path -Leaf $out)  $([math]::Round((Get-Item -LiteralPath $out).Length / 1MB, 1)) MB  sha256=$hash"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: navieaver-win-x86_64
+          path: |
+            ${{ runner.temp }}/${{ steps.ver.outputs.asset }}
+            ${{ runner.temp }}/${{ steps.ver.outputs.asset }}.sha256
+          if-no-files-found: error
+          # Already a zip - do not re-deflate ~279 MB.
+          compression-level: 0
+          # Not cosmetic: 279 MB per main push exhausts the artifact storage
+          # allowance (500 MB Free / 2 GB Pro) after a handful of builds.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 3 }}
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    # This is how the main-push path skips releasing.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest   # 1x billing, ~1 minute of work
+    timeout-minutes: 15
+    permissions:
+      contents: write   # the only write grant in this file
+      actions: read     # a permissions block replaces the defaults, so restate this
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: navieaver-win-x86_64
+          path: dist
+
+      # gh is preinstalled and needs no SHA pinning, so no third-party code runs
+      # in the job that holds a write-scoped token. Also idempotent: re-running a
+      # failed tag build refreshes the assets instead of erroring.
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          NAVI: ${{ needs.build.outputs.navi }}
+          DBV: ${{ needs.build.outputs.dbeaver }}
+          ASSET: ${{ needs.build.outputs.asset }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          zip="dist/${ASSET}"
+          test -f "$zip"
+          sha="$(cut -d' ' -f1 < "${zip}.sha256")"
+          size="$(du -m "$zip" | cut -f1)"
+
+          notes="$(mktemp)"
+          cat > "$notes" <<EOF
+          ## NaviEaver ${NAVI} — Windows x86_64
+
+          Powered by DBeaver Community Edition ${DBV}.
+
+          | | |
+          |---|---|
+          | File | \`${ASSET}\` (${size} MB) |
+          | SHA-256 | \`${sha}\` |
+          | Nền tảng | Windows x86_64 |
+          | Java runtime | Eclipse Temurin JDK 21, nằm trong \`navieaver/jre\` |
+          | Commit | \`${GITHUB_SHA}\` |
+          | Build | [run #${GITHUB_RUN_NUMBER}](${GITHUB_SERVER_URL}/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}) |
+
+          ### Cài đặt
+          1. Giải nén ra đâu cũng được — không có installer, bản build là relocatable.
+          2. Chạy \`navieaver\navieaver.exe\`.
+          3. Không cần cài Java, runtime đã nằm trong zip.
+
+          ### Kiểm tra file
+          \`\`\`powershell
+          (Get-FileHash .\\${ASSET} -Algorithm SHA256).Hash.ToLower()
+          # mong đợi: ${sha}
+          \`\`\`
+
+          Launcher **chưa được code-sign**, nên SmartScreen sẽ cảnh báo ở lần chạy đầu.
+          EOF
+
+          args=(--title "NaviEaver ${NAVI}" --notes-file "$notes")
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$zip" "${zip}.sha256" --clobber
+            gh release edit "$TAG" "${args[@]}"
+          else
+            gh release create "$TAG" "$zip" "${zip}.sha256" --verify-tag "${args[@]}"
+          fi
