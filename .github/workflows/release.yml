@@ -163,12 +163,24 @@ jobs:
       # The verified local invocation. No `appstore` profile (absent in this
       # branch) and -DskipTests only - never -Dheadless-platform, which also
       # gates plugins/pom.xml and features/pom.xml and would strip the whole UI.
+      #
+      # Every argument is a quoted array element, splatted. Do NOT inline them:
+      # PowerShell parses a bare -Pa,b as a parameter list and fails with
+      # "Missing argument in parameter list" before Maven is even launched.
+      # mvnw.cmd forwards with %*, so the comma reaches Maven intact.
       - name: Build (Maven Tycho)
         timeout-minutes: 70
         run: |
-          & .\dbeaver-common\mvnw.cmd -B -ntp -e `
-            -Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce `
-            -DskipTests -T 1C -f product\aggregate clean package
+          $mvnArgs = @(
+            '-B', '-ntp', '-e',
+            '-Pproduct-dbeaver-ce,product-dbeaver-eclipse-ce',
+            '-DskipTests',
+            '-T', '1C',
+            '-f', 'product\aggregate',
+            'clean', 'package'
+          )
+          Write-Host "mvnw $($mvnArgs -join ' ')"
+          & .\dbeaver-common\mvnw.cmd @mvnArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Right after the build, so a later step failure doesn't throw the cache away.
